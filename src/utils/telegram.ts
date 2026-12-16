@@ -21,7 +21,9 @@ function normalizeChatId(raw?: string): string {
 
 function normalizeThreadId(raw?: string): string | undefined {
   const trimmed = String(raw || '').trim();
-  return trimmed ? trimmed : undefined;
+  // In Telegram Forum Supergroups, Topic 1 (General) requires omitting message_thread_id
+  if (!trimmed || trimmed === '1') return undefined;
+  return trimmed;
 }
 
 async function safeParseJson(res: Response): Promise<{ isJson: boolean; data: any; rawText: string }> {
@@ -238,7 +240,6 @@ export async function sendTelegramInvoice(params: {
 }): Promise<TelegramResult> {
   const botToken = normalizeBotToken(params.botToken);
   const chatId = normalizeChatId(params.chatId);
-  const messageThreadId = '1'; // Invoices are sent to Topic 1 ONLY
 
   if (!botToken || !chatId) {
     return { success: false, error: 'Telegram Bot Token and Chat ID not configured in settings.' };
@@ -249,7 +250,6 @@ export async function sendTelegramInvoice(params: {
     {
       botToken,
       chatId,
-      messageThreadId,
       invoiceNumber: params.invoiceNumber,
       customerName: params.customerName,
       totalAmount: params.totalAmount,
@@ -263,9 +263,9 @@ export async function sendTelegramInvoice(params: {
         return { success: false, error: 'Invalid invoice image format.' };
       }
 
+      // Omit message_thread_id so Telegram posts exclusively to General (Topic 1)
       const photoForm = new FormData();
       photoForm.append('chat_id', chatId);
-      photoForm.append('message_thread_id', messageThreadId);
       photoForm.append(
         'caption',
         `📄 *វិក្កយបត្រ / INVOICE*\n` +
@@ -293,7 +293,6 @@ export async function sendTelegramInvoice(params: {
         if (pdfBlob) {
           const docForm = new FormData();
           docForm.append('chat_id', chatId);
-          if (messageThreadId) docForm.append('message_thread_id', messageThreadId);
           docForm.append('caption', `📁 ឯកសារ PDF វិក្កយបត្រ #${params.invoiceNumber}`);
           docForm.append('parse_mode', 'Markdown');
           docForm.append('document', pdfBlob, `${params.invoiceNumber}.pdf`);
@@ -312,7 +311,7 @@ export async function sendTelegramInvoice(params: {
         }
       }
 
-      return { success: true, message: 'Invoice sent to Telegram successfully with PDF!' };
+      return { success: true, message: 'Invoice sent to Telegram General (Topic 1) successfully with PDF!' };
     }
   );
 }
