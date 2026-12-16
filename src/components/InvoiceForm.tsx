@@ -13,7 +13,7 @@ interface PastCustomer {
 }
 
 interface InvoiceFormProps {
-  onSave: (id: string) => void;
+  onSave: (id: string, isNew?: boolean) => void;
   onDelete?: () => void;
   initialInvoiceId?: string | null;
 }
@@ -380,7 +380,7 @@ export default function InvoiceForm({ onSave, onDelete, initialInvoiceId }: Invo
         weighbridge: weighbridgeData,
       };
       updateInvoice(updated);
-      onSave(updated.id);
+      onSave(updated.id, false);
     } else {
       const newInvoice = addInvoice({
         customerName: finalCustomerName,
@@ -403,7 +403,7 @@ export default function InvoiceForm({ onSave, onDelete, initialInvoiceId }: Invo
         templateStyle,
         weighbridge: weighbridgeData,
       });
-      onSave(newInvoice.id);
+      onSave(newInvoice.id, true);
     }
   };
 

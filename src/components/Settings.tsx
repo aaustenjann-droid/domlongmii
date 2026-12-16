@@ -665,7 +665,7 @@ export default function Settings() {
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <div className="text-xs font-medium text-slate-500">
-                  💡 ត្រូវផ្ញើសារសាកល្បង ឬតេស្តសង្ខេបប្រចាំថ្ងៃខាងក្រោម។
+                  💡 វិក្កយបត្រថ្មីនឹងត្រូវផ្ញើដោយស្វ័យប្រវត្តិទៅ <span className="font-bold text-slate-700">Topic 1</span> ប៉ុណ្ណោះ។
                 </div>
                 <div className="flex items-center gap-2">
                   <button

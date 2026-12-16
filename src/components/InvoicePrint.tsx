@@ -21,7 +21,7 @@ import { numberToKhmerWords, numberToEnglishWords } from '../utils/khmerCurrency
 import { QRCodeSVG } from 'qrcode.react';
 import { jsPDF } from 'jspdf';
 import { SingleWholesaleProContent } from './ProInvoicePrint';
-import { sendTelegramInvoice } from '../utils/telegram';
+import { sendTelegramInvoice, isValidTelegramBotToken } from '../utils/telegram';
 
 export type InvoiceVisualStyle = 'slip' | 'pro';
 
@@ -29,12 +29,25 @@ interface InvoicePrintProps {
   id: string;
   onBack: () => void;
   onEdit?: (id: string) => void;
+  autoSendTelegram?: boolean;
+  onAutoSendComplete?: () => void;
 }
 
-export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) {
+export default function InvoicePrint({
+  id,
+  onBack,
+  onEdit,
+  autoSendTelegram = false,
+  onAutoSendComplete,
+}: InvoicePrintProps) {
   const { invoices, settings, deleteInvoice } = useStore();
   const invoice = invoices.find((inv) => inv.id === id);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [isSendingTelegram, setIsSendingTelegram] = useState(false);
+  const [telegramStatusMessage, setTelegramStatusMessage] = useState<{ success: boolean; message: string } | null>(null);
+  const autoSentInvoiceIdRef = useRef<string | null>(null);
 
   const [activeStyle, setActiveStyle] = useState<InvoiceVisualStyle>(() => {
     const pref = (invoice?.templateStyle || settings.invoiceTemplate) as InvoiceVisualStyle;
@@ -117,11 +130,6 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
     );
   }
 
-  const [isPrinting, setIsPrinting] = useState(false);
-  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
-  const [isSendingTelegram, setIsSendingTelegram] = useState(false);
-  const [telegramStatusMessage, setTelegramStatusMessage] = useState<{ success: boolean; message: string } | null>(null);
-
   const captureInvoiceCanvasAndPdf = async () => {
     if (!printableAreaRef.current) return null;
     const html2canvas = (await import('html2canvas-pro')).default;
@@ -188,12 +196,15 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
     }
   };
 
-  const handleSendToTelegram = async () => {
+  const sendInvoiceToTopic1 = async (isAuto = false) => {
+    if (!invoice) return;
     if (!settings.telegramBotToken || !settings.telegramChatId) {
-      setTelegramStatusMessage({
-        success: false,
-        message: '⚠️ សូមកំណត់ Telegram Bot Token និង Chat ID នៅក្នុងការកំណត់ (Settings) ជាមុនសិន!',
-      });
+      if (!isAuto) {
+        setTelegramStatusMessage({
+          success: false,
+          message: '⚠️ សូមកំណត់ Telegram Bot Token និង Chat ID នៅក្នុងការកំណត់ (Settings) ជាមុនសិន!',
+        });
+      }
       return;
     }
     if (!printableAreaRef.current) return;
@@ -210,7 +221,6 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
       const data = await sendTelegramInvoice({
         botToken: settings.telegramBotToken,
         chatId: settings.telegramChatId,
-        messageThreadId: settings.telegramInvoiceTopicId || settings.telegramBackupTopicId,
         invoiceNumber: invoice.invoiceNumber,
         customerName: invoice.customerName,
         totalAmount: invoice.totalAmount,
@@ -220,7 +230,12 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
       });
 
       if (data.success) {
-        setTelegramStatusMessage({ success: true, message: '🟢 បានផ្ញើវិក្កយបត្រនិងឯកសារ PDF ទៅ Telegram ជោគជ័យ!' });
+        setTelegramStatusMessage({
+          success: true,
+          message: isAuto
+            ? '🟢 បានផ្ញើវិក្កយបត្រនិងឯកសារ PDF ទៅ Telegram (Topic 1) ដោយស្វ័យប្រវត្តិជោគជ័យ!'
+            : '🟢 បានផ្ញើវិក្កយបត្រនិងឯកសារ PDF ទៅ Telegram (Topic 1) ជោគជ័យ!',
+        });
         setTimeout(() => setTelegramStatusMessage(null), 5000);
       } else {
         setTelegramStatusMessage({
@@ -237,6 +252,29 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
       setIsSendingTelegram(false);
     }
   };
+
+  const handleSendToTelegram = () => sendInvoiceToTopic1(false);
+
+  useEffect(() => {
+    if (
+      !autoSendTelegram ||
+      !invoice ||
+      autoSentInvoiceIdRef.current === invoice.id ||
+      !isValidTelegramBotToken(settings.telegramBotToken) ||
+      !settings.telegramChatId?.trim()
+    ) {
+      return;
+    }
+
+    autoSentInvoiceIdRef.current = invoice.id;
+    const timer = setTimeout(() => {
+      sendInvoiceToTopic1(true).finally(() => {
+        onAutoSendComplete?.();
+      });
+    }, 600);
+
+    return () => clearTimeout(timer);
+  }, [autoSendTelegram, invoice?.id, settings.telegramBotToken, settings.telegramChatId]);
 
   const reactToPrintFn = useReactToPrint({
     contentRef: printableAreaRef,

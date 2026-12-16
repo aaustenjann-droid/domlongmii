@@ -229,7 +229,6 @@ export async function sendTelegramBackup(params: {
 export async function sendTelegramInvoice(params: {
   botToken?: string;
   chatId?: string;
-  messageThreadId?: string;
   invoiceNumber: string;
   customerName?: string;
   totalAmount: number;
@@ -239,7 +238,7 @@ export async function sendTelegramInvoice(params: {
 }): Promise<TelegramResult> {
   const botToken = normalizeBotToken(params.botToken);
   const chatId = normalizeChatId(params.chatId);
-  const messageThreadId = normalizeThreadId(params.messageThreadId);
+  const messageThreadId = '1'; // Invoices are sent to Topic 1 ONLY
 
   if (!botToken || !chatId) {
     return { success: false, error: 'Telegram Bot Token and Chat ID not configured in settings.' };
@@ -266,7 +265,7 @@ export async function sendTelegramInvoice(params: {
 
       const photoForm = new FormData();
       photoForm.append('chat_id', chatId);
-      if (messageThreadId) photoForm.append('message_thread_id', messageThreadId);
+      photoForm.append('message_thread_id', messageThreadId);
       photoForm.append(
         'caption',
         `📄 *វិក្កយបត្រ / INVOICE*\n` +

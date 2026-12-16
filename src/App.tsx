@@ -13,6 +13,7 @@ export default function App() {
   const [currentView, setCurrentView] = useState<'dashboard' | 'create' | 'products' | 'view' | 'settings'>('dashboard');
   const [viewingInvoiceId, setViewingInvoiceId] = useState<string | null>('demo-inv-001'); // Pre-select demo invoice
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
+  const [autoSendInvoiceId, setAutoSendInvoiceId] = useState<string | null>(null);
 
   if (!authReady || !user || !profileReady) {
     return <LoginPage />;
@@ -20,27 +21,32 @@ export default function App() {
 
   const handleNavigate = (view: 'dashboard' | 'create' | 'products' | 'settings') => {
     setCurrentView(view);
+    setAutoSendInvoiceId(null);
     if (view === 'create') {
       setEditingInvoiceId(null);
     }
   };
 
   const handleViewInvoice = (id: string) => {
+    setAutoSendInvoiceId(null);
     setViewingInvoiceId(id);
     setCurrentView('view');
   };
 
   const handleEditInvoice = (id: string) => {
+    setAutoSendInvoiceId(null);
     setEditingInvoiceId(id);
     setCurrentView('create');
   };
 
   const handleCreateNew = () => {
+    setAutoSendInvoiceId(null);
     setEditingInvoiceId(null);
     setCurrentView('create');
   };
 
-  const handleSaveInvoice = (id: string) => {
+  const handleSaveInvoice = (id: string, isNew?: boolean) => {
+    setAutoSendInvoiceId(isNew ? id : null);
     setViewingInvoiceId(id);
     setEditingInvoiceId(null);
     setCurrentView('view');
@@ -69,7 +75,10 @@ export default function App() {
       {currentView === 'view' && activeInvoice && (
         <InvoicePrint
           id={activeInvoice.id}
+          autoSendTelegram={autoSendInvoiceId === activeInvoice.id}
+          onAutoSendComplete={() => setAutoSendInvoiceId(null)}
           onBack={() => {
+            setAutoSendInvoiceId(null);
             setViewingInvoiceId(null);
             handleNavigate('dashboard');
           }}

@@ -47,7 +47,8 @@ async function startServer() {
   // Telegram send invoice endpoint
   app.post('/api/telegram/send-invoice', async (req, res) => {
     try {
-      const { botToken, chatId, messageThreadId, invoiceNumber, customerName, totalAmount, currency, imageBase64, pdfBase64, appUrl } = req.body;
+      const { botToken, chatId, invoiceNumber, customerName, totalAmount, currency, imageBase64, pdfBase64 } = req.body;
+      const invoiceTopicId = '1';
       if (!botToken || !chatId) {
         return res.status(400).json({ success: false, error: 'Telegram Bot Token and Chat ID not configured in settings.' });
       }
@@ -63,9 +64,7 @@ async function startServer() {
 
       const formData = new FormData();
       formData.append('chat_id', chatId);
-      if (messageThreadId) {
-        formData.append('message_thread_id', messageThreadId);
-      }
+      formData.append('message_thread_id', invoiceTopicId);
       formData.append(
         'caption',
         `📄 *វិក្កយបត្រ / INVOICE*\n` +
@@ -96,9 +95,7 @@ async function startServer() {
             const pdfBuffer = Buffer.from(pdfBase64.substring(pdfBase64Idx + 8), 'base64');
             const docFormData = new FormData();
             docFormData.append('chat_id', chatId);
-            if (messageThreadId) {
-              docFormData.append('message_thread_id', messageThreadId);
-            }
+            docFormData.append('message_thread_id', invoiceTopicId);
             docFormData.append('caption', `📁 ឯកសារ PDF វិក្កយបត្រ #${invoiceNumber}`);
             docFormData.append('parse_mode', 'Markdown');
             const pdfFile = new File([pdfBuffer], `${invoiceNumber}.pdf`, { type: 'application/pdf' });
