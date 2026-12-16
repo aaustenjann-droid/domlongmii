@@ -6,12 +6,17 @@ import InvoiceForm from './components/InvoiceForm';
 import ProductManager from './components/ProductManager';
 import InvoicePrint from './components/InvoicePrint';
 import Settings from './components/Settings';
+import LoginPage from './components/LoginPage';
 
 export default function App() {
-  const { invoices, settings, deleteInvoice } = useStore();
+  const { invoices, authReady, user, profileReady } = useStore();
   const [currentView, setCurrentView] = useState<'dashboard' | 'create' | 'products' | 'view' | 'settings'>('dashboard');
   const [viewingInvoiceId, setViewingInvoiceId] = useState<string | null>('demo-inv-001'); // Pre-select demo invoice
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
+
+  if (!authReady || !user || !profileReady) {
+    return <LoginPage />;
+  }
 
   const handleNavigate = (view: 'dashboard' | 'create' | 'products' | 'settings') => {
     setCurrentView(view);

@@ -156,8 +156,11 @@ interface StoreContextType {
   settings: AppSettings;
   user: User | null;
   authReady: boolean;
+  profileReady: boolean;
   cloudSyncing: boolean;
+  authLoading: boolean;
   authError: string | null;
+  clearAuthError: () => void;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
   syncLocalToCloud: () => Promise<void>;
@@ -379,7 +382,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [profileReadyUid, setProfileReadyUid] = useState<string | null>(null);
   const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [fatalError, setFatalError] = useState<Error | null>(null);
+
+  const reportFirestoreError = (
+    error: unknown,
+    operationType: OperationType,
+    path: string | null
+  ) => {
+    try {
+      handleFirestoreError(error, operationType, path);
+    } catch (wrapped) {
+      setFatalError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+    }
+  };
 
   const [products, setProducts] = useState<Product[]>(loadLocalProducts);
   const [invoices, setInvoices] = useState<Invoice[]>(loadLocalInvoices);
@@ -454,7 +471,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
         setProfileReadyUid(uid);
       } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, userPath);
+        reportFirestoreError(error, OperationType.WRITE, userPath);
       } finally {
         setCloudSyncing(false);
       }
@@ -483,7 +500,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, settingsPath);
+        reportFirestoreError(error, OperationType.GET, settingsPath);
       }
     );
 
@@ -508,7 +525,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setProducts(list);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, productsPath);
+        reportFirestoreError(error, OperationType.LIST, productsPath);
       }
     );
 
@@ -554,7 +571,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setInvoices(list);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, invoicesPath);
+        reportFirestoreError(error, OperationType.LIST, invoicesPath);
       }
     );
 
@@ -695,14 +712,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(interval);
   }, [settings.telegramBotToken, settings.telegramChatId, settings.telegramBackupTopicId, invoices, products, settings]);
 
+  const clearAuthError = () => setAuthError(null);
+
   const loginWithGoogle = async () => {
+    if (authLoading) return;
     setAuthError(null);
+    setAuthLoading(true);
     try {
       await signInWithGoogle();
     } catch (err: any) {
-      const msg = err?.message || 'Google sign-in failed.';
-      setAuthError(msg);
-      console.error('Google Sign-In Error:', err);
+      const code = err?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError('ការចូលគណនីត្រូវបានបោះបង់ (Sign-in popup was closed). សូមចុចចូលម្តងទៀតដើម្បីបន្ត។');
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError('កម្មវិធីរុករកបានបិទផ្ទាំង Popup (Popup blocked). សូមអនុញ្ញាត Popup រួចសាកល្បងម្តងទៀត។');
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError('មានបញ្ហាការតភ្ជាប់អ៊ីនធឺណិត (Network error). សូមពិនិត្យអ៊ីនធឺណិតរបស់អ្នក។');
+      } else {
+        setAuthError(err?.message || 'Google sign-in failed. Please try again.');
+      }
+    } finally {
+      setAuthLoading(false);
     }
   };
 
@@ -799,7 +829,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       await upsertCloudData(uid, localInvs, localProds, localSett);
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
+      reportFirestoreError(error, OperationType.WRITE, `users/${uid}`);
     } finally {
       setCloudSyncing(false);
     }
@@ -825,7 +855,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               updatedAt: serverTimestamp(),
             });
           } catch (error) {
-            handleFirestoreError(error, OperationType.UPDATE, settingsPath);
+            reportFirestoreError(error, OperationType.UPDATE, settingsPath);
           }
         }, 800);
       }
@@ -849,7 +879,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ...buildProductPayload(newProduct, uid),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      }).catch((error) => handleFirestoreError(error, OperationType.CREATE, path));
+      }).catch((error) => reportFirestoreError(error, OperationType.CREATE, path));
     }
   };
 
@@ -868,7 +898,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         name: clampStr(updatedProduct.name || 'Product', 200),
         unitPrice: Math.max(0, Number(updatedProduct.unitPrice) || 0),
         updatedAt: serverTimestamp(),
-      }).catch((error) => handleFirestoreError(error, OperationType.UPDATE, path));
+      }).catch((error) => reportFirestoreError(error, OperationType.UPDATE, path));
     }
   };
 
@@ -884,7 +914,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const pid = sanitizeId(id);
       const path = `users/${uid}/products/${pid}`;
       deleteDoc(doc(db, 'users', uid, 'products', pid)).catch((error) =>
-        handleFirestoreError(error, OperationType.DELETE, path)
+        reportFirestoreError(error, OperationType.DELETE, path)
       );
     }
   };
@@ -909,7 +939,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ...buildInvoicePayload(newInvoice, uid),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      }).catch((error) => handleFirestoreError(error, OperationType.CREATE, path));
+      }).catch((error) => reportFirestoreError(error, OperationType.CREATE, path));
     }
 
     return newInvoice;
@@ -932,7 +962,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       updateDoc(doc(db, 'users', uid, 'invoices', invId), {
         ...payload,
         updatedAt: serverTimestamp(),
-      }).catch((error) => handleFirestoreError(error, OperationType.UPDATE, path));
+      }).catch((error) => reportFirestoreError(error, OperationType.UPDATE, path));
     }
   };
 
@@ -948,7 +978,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const invId = sanitizeId(id);
       const path = `users/${uid}/invoices/${invId}`;
       deleteDoc(doc(db, 'users', uid, 'invoices', invId)).catch((error) =>
-        handleFirestoreError(error, OperationType.DELETE, path)
+        reportFirestoreError(error, OperationType.DELETE, path)
       );
     }
   };
@@ -965,7 +995,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } else {
       const uid = user.uid;
       upsertCloudData(uid, sampleInvoices, defaultProducts, defaultSettings).catch((error) =>
-        handleFirestoreError(error, OperationType.WRITE, `users/${uid}`)
+        reportFirestoreError(error, OperationType.WRITE, `users/${uid}`)
       );
     }
   };
@@ -995,9 +1025,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         Array.isArray(data.invoices) ? data.invoices : undefined,
         Array.isArray(data.products) ? data.products : undefined,
         mergedSettings
-      ).catch((error) => handleFirestoreError(error, OperationType.WRITE, `users/${uid}`));
+      ).catch((error) => reportFirestoreError(error, OperationType.WRITE, `users/${uid}`));
     }
   };
+
+  if (fatalError) {
+    throw fatalError;
+  }
 
   return (
     <StoreContext.Provider
@@ -1007,8 +1041,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         settings,
         user,
         authReady,
+        profileReady: Boolean(user && profileReadyUid === user.uid),
         cloudSyncing,
+        authLoading,
         authError,
+        clearAuthError,
         loginWithGoogle,
         logout,
         syncLocalToCloud,
