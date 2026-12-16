@@ -1,15 +1,21 @@
-import { useState } from 'react';
+import { useState, ChangeEvent } from 'react';
 import { useStore } from '../store';
-import { Save, RefreshCw, Stamp, Building2, User, CreditCard, Table2, FileText, CheckCircle2, Send, Palette } from 'lucide-react';
+import { Save, RefreshCw, Stamp, Building2, User, CreditCard, Table2, FileText, CheckCircle2, Send, Palette, QrCode, Upload } from 'lucide-react';
 import { TableStyle } from '../types';
+import jsQR from 'jsqr';
+import { QRCodeSVG } from 'qrcode.react';
 
 export default function Settings() {
-  const { settings, updateSettings, resetToSampleData } = useStore();
+  const { settings, updateSettings, resetToSampleData, invoices, products, restoreFromBackup } = useStore();
   const [showResetModal, setShowResetModal] = useState(false);
   const [showSuccessToast, setShowSuccessToast] = useState(false);
   const [activeCategory, setActiveCategory] = useState<'all' | 'company' | 'staff' | 'banking' | 'telegram' | 'stamp' | 'invoice' | 'currency' | 'theme'>('all');
   const [isTestingTelegram, setIsTestingTelegram] = useState(false);
   const [telegramTestResult, setTelegramTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [isTestingDailyAlert, setIsTestingDailyAlert] = useState(false);
+  const [dailyAlertTestResult, setDailyAlertTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [isTestingBackup, setIsTestingBackup] = useState(false);
+  const [backupTestResult, setBackupTestResult] = useState<{ success: boolean; message: string } | null>(null);
 
   const handleTestTelegram = async () => {
     if (!settings.telegramBotToken || !settings.telegramChatId) return;
@@ -22,6 +28,7 @@ export default function Settings() {
         body: JSON.stringify({
           botToken: settings.telegramBotToken,
           chatId: settings.telegramChatId,
+          messageThreadId: settings.telegramDailyAlertTopicId || settings.telegramBackupTopicId,
         }),
       });
       const data = await res.json();
@@ -35,6 +42,117 @@ export default function Settings() {
     } finally {
       setIsTestingTelegram(false);
     }
+  };
+
+  const handleTestDailyAlert = async () => {
+    if (!settings.telegramBotToken || !settings.telegramChatId) return;
+    setIsTestingDailyAlert(true);
+    setDailyAlertTestResult(null);
+    try {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const todayInvoices = invoices.filter((inv) => inv.date === todayStr);
+      const totalInvoices = todayInvoices.length;
+      let totalTonnage = 0;
+      let totalRevenue = 0;
+      todayInvoices.forEach((inv) => {
+        totalRevenue += inv.totalAmount || 0;
+        inv.items.forEach((item) => {
+          const qty = Number(item.quantity) || 0;
+          totalTonnage += inv.unit === 'ton' ? qty : qty / 1000;
+        });
+      });
+
+      const res = await fetch('/api/telegram/daily-alert', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          botToken: settings.telegramBotToken,
+          chatId: settings.telegramChatId,
+          messageThreadId: settings.telegramDailyAlertTopicId || settings.telegramBackupTopicId,
+          summary: {
+            date: todayStr,
+            totalInvoices,
+            totalTonnage,
+            totalRevenue,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setDailyAlertTestResult({ success: true, message: '🟢 បានផ្ញើសារសង្ខេបប្រចាំថ្ងៃទៅ Telegram ជោគជ័យ!' });
+      } else {
+        setDailyAlertTestResult({ success: false, message: `🔴 បរាជ័យ: ${data.error || 'Invalid Token or Chat ID'}` });
+      }
+    } catch (err: any) {
+      setDailyAlertTestResult({ success: false, message: `🔴 កំហុសបណ្តាញ: ${err.message || 'Network error'}` });
+    } finally {
+      setIsTestingDailyAlert(false);
+    }
+  };
+
+  const handleTestAutoBackup = async () => {
+    if (!settings.telegramBotToken || !settings.telegramChatId) return;
+    setIsTestingBackup(true);
+    setBackupTestResult(null);
+    try {
+      const backupData = {
+        invoices,
+        products,
+        settings,
+        exportedAt: new Date().toISOString(),
+      };
+      const todayStr = new Date().toISOString().split('T')[0];
+      const backupFileName = `cassava-depot-backup-${todayStr}.json`;
+
+      const res = await fetch('/api/telegram/backup-data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          botToken: settings.telegramBotToken,
+          chatId: settings.telegramChatId,
+          messageThreadId: settings.telegramBackupTopicId,
+          backupData,
+          backupFileName,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setBackupTestResult({ success: true, message: '🟢 បានបម្រុងទុកនិងផ្ញើឯកសារ JSON ទៅ Telegram ជោគជ័យ!' });
+      } else {
+        setBackupTestResult({ success: false, message: `🔴 បរាជ័យ: ${data.error || 'Invalid Token or Chat ID'}` });
+      }
+    } catch (err: any) {
+      setBackupTestResult({ success: false, message: `🔴 កំហុសបណ្តាញ: ${err.message || 'Network error'}` });
+    } finally {
+      setIsTestingBackup(false);
+    }
+  };
+
+  const handleScanQrImage = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height);
+        if (code && code.data) {
+          updateSettings({ customQrPayload: code.data });
+          alert(`🟢 ស្កេន QR Code បានជោគជ័យ!\nទិន្នន័យ: ${code.data}`);
+        } else {
+          alert('🔴 រកមិនឃើញ QR Code នៅក្នុងរូបភាពនេះទេ សូមព្យាយាមម្តងទៀត។');
+        }
+      };
+      img.src = event.target?.result as string;
+    };
+    reader.readAsDataURL(file);
   };
 
   const themes = [
@@ -142,39 +260,43 @@ export default function Settings() {
       {/* Settings Layout with Sidebar & Content */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
         {/* Sidebar Navigation */}
-        <div className="lg:col-span-1 lg:sticky lg:top-20 space-y-1 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="px-3 py-2 text-[11px] font-bold text-slate-400 uppercase tracking-wider font-mono">
+        <div className="lg:col-span-1 lg:sticky lg:top-20 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="px-3 py-2 text-[11px] font-bold text-slate-400 uppercase tracking-wider font-mono mb-1">
             ប្រភេទការកំណត់
           </div>
-          {[
-            { id: 'all', label: 'បង្ហាញទាំងអស់ (All)', icon: FileText },
-            { id: 'company', label: '🏢 ដេប៉ូ & ក្រុមហ៊ុន', icon: Building2 },
-            { id: 'staff', label: '👤 បុគ្គលិក & ហត្ថលេខា', icon: User },
-            { id: 'banking', label: '💳 ធនាគារ & KHQR', icon: CreditCard },
-            { id: 'telegram', label: '💬 Telegram Bot', icon: Send },
-            { id: 'stamp', label: '🔴 ត្រាផ្លូវការ', icon: Stamp },
-            { id: 'invoice', label: '📄 ទម្រង់វិក្កយបត្រ', icon: FileText },
-            { id: 'currency', label: '💱 រូបិយប័ណ្ណ', icon: RefreshCw },
-            { id: 'theme', label: '🎨 ពណ៌ប្រព័ន្ធ', icon: Palette },
-          ].map((cat) => {
-            const Icon = cat.icon;
-            const isActive = activeCategory === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setActiveCategory(cat.id as any)}
-                className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                  isActive
-                    ? 'bg-blue-600 text-white shadow-xs font-bold'
-                    : 'text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-500'}`} />
-                <span>{cat.label}</span>
-              </button>
-            );
-          })}
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { id: 'all', label: 'បង្ហាញទាំងអស់ (All)', icon: FileText, fullWidth: true },
+              { id: 'company', label: '🏢 ដេប៉ូ & ក្រុមហ៊ុន', icon: Building2 },
+              { id: 'staff', label: '👤 បុគ្គលិក & ហត្ថលេខា', icon: User },
+              { id: 'banking', label: '💳 ធនាគារ & KHQR', icon: CreditCard },
+              { id: 'telegram', label: '💬 Telegram Bot', icon: Send },
+              { id: 'stamp', label: '🔴 ត្រាផ្លូវការ', icon: Stamp },
+              { id: 'invoice', label: '📄 ទម្រង់វិក្កយបត្រ', icon: FileText },
+              { id: 'currency', label: '💱 រូបិយប័ណ្ណ', icon: RefreshCw },
+              { id: 'theme', label: '🎨 ពណ៌ប្រព័ន្ធ', icon: Palette },
+            ].map((cat) => {
+              const Icon = cat.icon;
+              const isActive = activeCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setActiveCategory(cat.id as any)}
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                    cat.fullWidth ? 'col-span-2' : 'col-span-1'
+                  } ${
+                    isActive
+                      ? 'bg-blue-600 text-white shadow-xs font-bold'
+                      : 'text-slate-700 hover:bg-slate-50 border border-slate-100 bg-slate-50/50'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-500'}`} />
+                  <span className="truncate">{cat.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Main Content Sections */}
@@ -271,7 +393,7 @@ export default function Settings() {
                   ទម្រង់វិក្កយបត្រលំនាំដើម (Default Invoice Template)
                 </label>
                 <select
-                  value={settings.invoiceTemplate || 'modern'}
+                  value={settings.invoiceTemplate || 'pro'}
                   onChange={(e) =>
                     updateSettings({ invoiceTemplate: e.target.value as any })
                   }
@@ -362,7 +484,7 @@ export default function Settings() {
               <span>ព័ត៌មានគណនីធនាគារ & ស្កេន KHQR (Banking & KHQR)</span>
             </h3>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs mb-6">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
                   ឈ្មោះធនាគារ (Bank Name)
@@ -402,6 +524,64 @@ export default function Settings() {
                 />
               </div>
             </div>
+
+            {/* Upload QR Code to Scan & Convert */}
+            <div className="pt-5 border-t border-slate-100 space-y-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900 flex items-center gap-2">
+                    <QrCode className="w-4 h-4 text-emerald-600" />
+                    <span>アップロード QR Code ស្កេនរូបភាព QR សម្រាប់បម្លែងជា QR ស្អាតលើវិក្កយបត្រ</span>
+                  </h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    アップロードしたQR画像を自動スキャンしてテキスト文字列を取得し、すべてのវិក្កយបត្របង្ហាញជា QR កូដស្អាត។
+                  </p>
+                </div>
+
+                <label className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow-xs transition-all cursor-pointer inline-flex items-center gap-2 text-xs shrink-0">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>📁 Upload & Scan QR Code Image</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleScanQrImage}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {settings.customQrPayload && (
+                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-700 font-mono">
+                      Scanned QR String (Payload):
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateSettings({ customQrPayload: '' })}
+                      className="text-xs text-rose-600 hover:text-rose-800 font-bold cursor-pointer"
+                    >
+                      សម្អាត / Clear Custom QR
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={settings.customQrPayload}
+                    onChange={(e) => updateSettings({ customQrPayload: e.target.value })}
+                    className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-xl bg-white shadow-2xs outline-none"
+                  />
+                  <div className="flex items-center gap-3 pt-1">
+                    <div className="p-2 bg-white rounded-xl border border-slate-200 shrink-0">
+                      <QRCodeSVG value={settings.customQrPayload} size={80} />
+                    </div>
+                    <div className="text-[11px] text-slate-600">
+                      <p className="font-bold text-emerald-700">● កំពុងប្រើប្រាស់ Custom QR Code នេះលើវិក្កយបត្រទាំងអស់</p>
+                      <p className="text-slate-500 mt-0.5">វិក្កយបត្រនីមួយៗនឹងបង្ហាញ QR កូដស្អាតនេះដោយស្វ័យប្រវត្តិ។</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
           )}
 
@@ -417,6 +597,31 @@ export default function Settings() {
               <p className="text-slate-600 font-medium leading-relaxed font-khmer bg-slate-50 p-3 rounded-xl border border-slate-200">
                 កំណត់ Bot Token និង Chat ID ដើម្បីអាចចុចផ្ញើវិក្កយបត្រជា PDF / រូបភាពទៅកាន់ក្រុម ឬ Channel Telegram របស់អ្នកបានភ្លាមៗ។
               </p>
+
+              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-slate-900 flex items-center gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settings.dailyAlertEnabled ?? true}
+                      onChange={(e) => updateSettings({ dailyAlertEnabled: e.target.checked })}
+                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300"
+                    />
+                    <span>បើកដំណើរការផ្ញើសារសង្ខេបប្រចាំថ្ងៃដោយស្វ័យប្រវត្តិ (Enable Automated Daily Summary)</span>
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="font-semibold text-slate-700">
+                    ម៉ោងកំណត់ផ្ញើ (Daily Alert Schedule Time):
+                  </label>
+                  <input
+                    type="time"
+                    value={settings.dailyAlertTime || '19:00'}
+                    onChange={(e) => updateSettings({ dailyAlertTime: e.target.value })}
+                    className="px-3.5 py-2 text-xs font-mono font-bold border border-slate-300 rounded-xl bg-white shadow-2xs outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                </div>
+              </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -444,30 +649,96 @@ export default function Settings() {
                     className="w-full px-3.5 py-2 text-xs font-mono font-medium border border-slate-300 rounded-xl bg-white shadow-2xs outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                   />
                 </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Topic ID សម្រាប់សារសង្ខេបប្រចាំថ្ងៃ (Daily Alert Topic ID)
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.telegramDailyAlertTopicId || ''}
+                    onChange={(e) => updateSettings({ telegramDailyAlertTopicId: e.target.value })}
+                    placeholder="ឧ. 2 (សម្រាប់ Supergroup Topics)"
+                    className="w-full px-3.5 py-2 text-xs font-mono font-medium border border-slate-300 rounded-xl bg-white shadow-2xs outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Topic ID សម្រាប់ការបម្រុងទុកទិន្នន័យ (Auto Backup Topic ID)
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.telegramBackupTopicId || ''}
+                    onChange={(e) => updateSettings({ telegramBackupTopicId: e.target.value })}
+                    placeholder="ឧ. 3 (សម្រាប់ Supergroup Topics)"
+                    className="w-full px-3.5 py-2 text-xs font-mono font-medium border border-slate-300 rounded-xl bg-white shadow-2xs outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <div className="text-xs font-medium text-slate-500">
-                  💡 ត្រូវផ្ញើសារសាកល្បងទៅកាន់ Bot ជាមុនសិន ទើប Chat ID អាចទទួលសារបាន។
+                  💡 ត្រូវផ្ញើសារសាកល្បង ឬតេស្តសង្ខេបប្រចាំថ្ងៃខាងក្រោម។
                 </div>
-                <button
-                  type="button"
-                  disabled={isTestingTelegram || !settings.telegramBotToken || !settings.telegramChatId}
-                  onClick={handleTestTelegram}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer text-xs"
-                >
-                  {isTestingTelegram ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>កំពុងសាកល្បង... (Testing...)</span>
-                    </>
-                  ) : (
-                    <>
-                      <Send className="w-3.5 h-3.5" />
-                      <span>តេស្តការតភ្ជាប់ Telegram (Test Connection)</span>
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isTestingTelegram || !settings.telegramBotToken || !settings.telegramChatId}
+                    onClick={handleTestTelegram}
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer text-xs"
+                  >
+                    {isTestingTelegram ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>កំពុងតេស្ត...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>តេស្តតភ្ជាប់ (Test Connection)</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isTestingDailyAlert || !settings.telegramBotToken || !settings.telegramChatId}
+                    onClick={handleTestDailyAlert}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer text-xs"
+                  >
+                    {isTestingDailyAlert ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>កំពុងផ្ញើ...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-3.5 h-3.5" />
+                        <span>តេស្តសារសង្ខេបប្រចាំថ្ងៃ (Test Daily Alert)</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isTestingBackup || !settings.telegramBotToken || !settings.telegramChatId}
+                    onClick={handleTestAutoBackup}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer text-xs"
+                  >
+                    {isTestingBackup ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>កំពុងបម្រុងទុក...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-3.5 h-3.5" />
+                        <span>តេស្តបម្រុងទុក (Test Backup)</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
               {telegramTestResult && (
@@ -479,6 +750,30 @@ export default function Settings() {
                   }`}
                 >
                   {telegramTestResult.message}
+                </div>
+              )}
+
+              {dailyAlertTestResult && (
+                <div
+                  className={`p-3 rounded-xl text-xs font-semibold border ${
+                    dailyAlertTestResult.success
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  }`}
+                >
+                  {dailyAlertTestResult.message}
+                </div>
+              )}
+
+              {backupTestResult && (
+                <div
+                  className={`p-3 rounded-xl text-xs font-semibold border ${
+                    backupTestResult.success
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  }`}
+                >
+                  {backupTestResult.message}
                 </div>
               )}
             </div>
@@ -566,7 +861,7 @@ export default function Settings() {
                   type="button"
                   onClick={() => updateSettings({ invoiceTemplate: st.id as any })}
                   className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                    (settings.invoiceTemplate || 'modern') === st.id
+                    (settings.invoiceTemplate || 'pro') === st.id
                       ? 'bg-blue-50 border-blue-600 ring-1 ring-blue-600 shadow-2xs font-semibold'
                       : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
                   }`}
@@ -662,6 +957,52 @@ export default function Settings() {
                   </span>
                 </button>
               ))}
+            </div>
+          </div>
+          )}
+
+          {/* Section 8: Restore from JSON Backup */}
+          {(activeCategory === 'all' || activeCategory === 'telegram') && (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2.5 pb-3 mb-5 border-b border-slate-200">
+              <RefreshCw className="w-5 h-5 text-blue-600" />
+              <span>ស្តារទិន្នន័យពីឯកសារបម្រុងទុក JSON (Restore Database Backup)</span>
+            </h3>
+
+            <div className="space-y-4 text-xs">
+              <p className="text-slate-600 font-medium leading-relaxed font-khmer bg-slate-50 p-3 rounded-xl border border-slate-200">
+                ជ្រើសរើសឯកសារ JSON ដែលបានបម្រុងទុក (ពី Telegram ឬកុំព្យូទ័ររបស់អ្នក) ដើម្បីស្តារទិន្នន័យវិក្កយបត្រ ទំនិញ និងការកំណត់ឡើងវិញ។
+              </p>
+
+              <div className="flex items-center gap-3">
+                <label className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow-xs transition-all cursor-pointer inline-flex items-center gap-2 text-xs">
+                  <span>📂 ជ្រើសរើសឯកសារ JSON (Choose Backup File)</span>
+                  <input
+                    type="file"
+                    accept=".json"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = (event) => {
+                        try {
+                          const json = JSON.parse(event.target?.result as string);
+                          if (json.invoices || json.products || json.settings) {
+                            restoreFromBackup(json);
+                            alert('🟢 បាននាំចូលនិងស្តារទិន្នន័យពីឯកសារ JSON ជោគជ័យ!');
+                          } else {
+                            alert('🔴 ឯកសារ JSON មិនត្រឹមត្រូវ (Invalid backup structure)');
+                          }
+                        } catch (err: any) {
+                          alert(`🔴 កំហុសអានឯកសារ: ${err.message}`);
+                        }
+                      };
+                      reader.readAsText(file);
+                    }}
+                    className="hidden"
+                  />
+                </label>
+              </div>
             </div>
           </div>
           )}

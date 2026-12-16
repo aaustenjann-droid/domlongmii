@@ -77,4 +77,9 @@ export interface AppSettings {
   invoiceLanguage?: 'khmer' | 'english' | 'both';
   telegramBotToken?: string;
   telegramChatId?: string;
+  telegramBackupTopicId?: string;
+  telegramDailyAlertTopicId?: string;
+  dailyAlertEnabled?: boolean;
+  dailyAlertTime?: string;
+  customQrPayload?: string;
 }

@@ -83,12 +83,19 @@ export default function ProInvoicePrint({ invoice, settings, onBack, onEdit, onD
     setIsDownloadingPng(true);
     try {
       const html2canvas = (await import('html2canvas-pro')).default;
-      const canvas = await html2canvas(printableAreaRef.current, {
+      const el = printableAreaRef.current;
+      const prevBorder = el.style.border;
+      const prevBoxShadow = el.style.boxShadow;
+      el.style.border = 'none';
+      el.style.boxShadow = 'none';
+      const canvas = await html2canvas(el, {
         scale: 2,
         useCORS: true,
         logging: false,
         backgroundColor: '#ffffff',
       });
+      el.style.border = prevBorder;
+      el.style.boxShadow = prevBoxShadow;
       const link = document.createElement('a');
       link.download = `${invoice.invoiceNumber || 'Invoice'}.png`;
       link.href = canvas.toDataURL('image/png');
@@ -127,7 +134,9 @@ export default function ProInvoicePrint({ invoice, settings, onBack, onEdit, onD
   const calcRemaining = invoice.remainingAmount !== undefined ? Number(invoice.remainingAmount) : (calcSubtotal - calcDeposit);
   const finalAmount = !isNaN(calcRemaining) && calcRemaining > 0 ? calcRemaining : calcSubtotal;
 
-  const qrPayload = `KHQR:${settings.bankName || 'ABA'}|ACC:${settings.bankAccountNumber || '001888999'}|AMT:${finalAmount || calcSubtotal}|CUR:${invoice.currency}|INV:${invoice.invoiceNumber}`;
+  const qrPayload = settings.customQrPayload?.trim()
+    ? settings.customQrPayload.trim()
+    : `KHQR:${settings.bankName || 'ABA'}|ACC:${settings.bankAccountNumber || '001888999'}|AMT:${finalAmount || calcSubtotal}|CUR:${invoice.currency}|INV:${invoice.invoiceNumber}`;
   const bankDisplayName = settings.bankAccountName || settings.bankName || settings.companyNameEnglish || 'CHEY MAB DEPOT';
 
   const isTwoPerPage = layoutFormat === 'two-per-page' || paperSize === '2-per-page';
@@ -236,7 +245,7 @@ export default function ProInvoicePrint({ invoice, settings, onBack, onEdit, onD
           <div
             ref={printableAreaRef}
             id="printable-area"
-            className={`print-container bg-white text-black shadow-2xl border border-slate-300 overflow-hidden relative ${
+            className={`print-container bg-white text-black shadow-2xl overflow-hidden relative ${
               isTwoPerPage
                 ? 'flex flex-row items-stretch justify-between'
                 : 'flex flex-col justify-between bg-white text-black box-border'
@@ -301,6 +310,7 @@ interface CompactInvoiceItemProps {
   qrPayload: string;
   bankDisplayName: string;
   isSingle: boolean;
+  language?: 'khmer' | 'english' | 'both';
 }
 
 export function CompactInvoiceItem({
@@ -311,6 +321,7 @@ export function CompactInvoiceItem({
   qrPayload,
   bankDisplayName,
   isSingle,
+  language = 'both',
 }: CompactInvoiceItemProps) {
   const roomNumber = invoice.truckPlateNumber || invoice.customerAddress || 'សៀមរាប 3B-2680';
   const tenantName = invoice.customerName || 'អតិថិជនទូទៅ (Customer)';
@@ -374,15 +385,27 @@ export function CompactInvoiceItem({
     });
   });
 
-  const qrSize = isSingle ? 240 : 180;
+  const qrSize = isSingle ? 190 : 150;
+
+  const titleText = 'វិក្កយបត្របង់ប្រាក់';
+  const roomLabel = 'លេខឡាន:';
+  const customerLabel = 'ឈ្មោះអតិថិជន:';
+  const dateLabel = 'កាលបរិច្ឆេទ:';
+  const invNoLabel = 'លេខវិក្កយបត្រ:';
+
+  const descHeader = 'បរិយាយ';
+  const qtyHeader = 'បរិមាណ';
+  const unitPriceHeader = 'តម្លៃឯកតា';
+  const totalHeader = 'សរុប';
+  const totalDueLabel = 'សរុបទឹកប្រាក់ត្រូវបង់:';
 
   return (
-    <div className="flex flex-col justify-between h-full bg-white text-black box-border w-full p-8" style={{ fontFamily: '"Battambang", "Khmer OS Battambang", system-ui, sans-serif' }}>
+    <div className={`flex flex-col justify-between h-full bg-white text-black box-border w-full ${isSingle ? 'p-6' : 'p-4'}`} style={{ fontFamily: '"Battambang", "Khmer OS Battambang", system-ui, sans-serif' }}>
       {/* Header & Metadata Section */}
       <div>
         <div className="text-center">
           <h2 className={isSingle ? 'text-3xl font-bold text-center text-black' : 'text-2xl font-bold tracking-tight text-black'}>
-            វិក្កយបត្របង់ប្រាក់
+            {titleText}
           </h2>
           <div className="w-full border-b-2 border-black mt-2 mb-3"></div>
         </div>
@@ -391,63 +414,63 @@ export function CompactInvoiceItem({
         <div className="flex justify-between text-sm mb-3 leading-normal">
           <div className="space-y-1.5">
             <div className="mb-1.5">
-              <span className="font-semibold text-black">លេខឡាន:</span>{' '}
+              <span className="font-semibold text-black">{roomLabel}</span>{' '}
               <span className="font-bold ml-2 text-black text-base">{roomNumber}</span>
             </div>
             <div>
-              <span className="font-semibold text-black">ឈ្មោះអតិថិជន:</span>{' '}
+              <span className="font-semibold text-black">{customerLabel}</span>{' '}
               <span className="text-black">{tenantName}</span>
             </div>
           </div>
 
           <div className="text-right space-y-1.5">
             <div className="mb-1.5">
-              <span className="font-semibold text-black">កាលបរិច្ឆេទ:</span>{' '}
+              <span className="font-semibold text-black">{dateLabel}</span>{' '}
               <span className="text-black">{dateStr}</span>
             </div>
             <div>
-              <span className="font-semibold text-black">លេខវិក្កយបត្រ:</span>{' '}
+              <span className="font-semibold text-black">{invNoLabel}</span>{' '}
               <span className="text-black">{invoiceId}</span>
             </div>
           </div>
         </div>
 
         {/* Invoice Table */}
-        <table className={isSingle ? 'w-full border-collapse text-xl mb-6' : 'w-full border-collapse text-sm mb-3'} style={{ border: 'none' }}>
+        <table className={isSingle ? 'w-full border-collapse text-lg mb-4' : 'w-full border-collapse text-sm mb-3'} style={{ border: 'none' }}>
           <thead>
             <tr style={{ borderTop: '2px solid #000000', borderBottom: '2px solid #000000', backgroundColor: '#ffffff' }}>
-              <th className="py-2.5 px-3 font-bold text-black text-left" style={{ borderRight: '1px solid #000000' }}>បរិយាយ</th>
-              <th className="py-2.5 px-3 font-bold text-black text-center" style={{ borderRight: '1px solid #000000' }}>បរិមាណ</th>
-              <th className="py-2.5 px-3 font-bold text-black text-right" style={{ borderRight: '1px solid #000000' }}>តម្លៃឯកតា</th>
-              <th className="py-2.5 px-3 font-bold text-black text-right">សរុប</th>
+              <th className="py-2 px-3 font-bold text-black text-left" style={{ borderRight: '1px solid #000000' }}>{descHeader}</th>
+              <th className="py-2 px-3 font-bold text-black text-center" style={{ borderRight: '1px solid #000000' }}>{qtyHeader}</th>
+              <th className="py-2 px-3 font-bold text-black text-right" style={{ borderRight: '1px solid #000000' }}>{unitPriceHeader}</th>
+              <th className="py-2 px-3 font-bold text-black text-right">{totalHeader}</th>
             </tr>
           </thead>
           <tbody style={{ borderBottom: '2px solid #000000' }}>
             {wb && !expandedRows.some(r => r.isWbRow) && (
               <>
                 <tr style={{ borderBottom: '1px solid #000000' }}>
-                  <td className="py-3 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>ទម្ងន់សរុប (Gross)</td>
-                  <td className="py-3 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>{wb.grossWeight?.toLocaleString()} {unitLabelStr}</td>
-                  <td className="py-3 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
-                  <td className="py-3 px-3 text-black text-right font-bold">-</td>
+                  <td className="py-2 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>ទម្ងន់សរុប (Gross)</td>
+                  <td className="py-2 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>{wb.grossWeight?.toLocaleString()} {unitLabelStr}</td>
+                  <td className="py-2 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
+                  <td className="py-2 px-3 text-black text-right font-bold">-</td>
                 </tr>
                 <tr style={{ borderBottom: '1px solid #000000' }}>
-                  <td className="py-3 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>ឡានទទេ (Tare)</td>
-                  <td className="py-3 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>-{wb.tareWeight?.toLocaleString()} {unitLabelStr}</td>
-                  <td className="py-3 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
-                  <td className="py-3 px-3 text-black text-right font-bold">-</td>
+                  <td className="py-2 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>ឡានទទេ (Tare)</td>
+                  <td className="py-2 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>-{wb.tareWeight?.toLocaleString()} {unitLabelStr}</td>
+                  <td className="py-2 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
+                  <td className="py-2 px-3 text-black text-right font-bold">-</td>
                 </tr>
                 <tr style={{ borderBottom: '1px solid #000000' }}>
-                  <td className="py-3 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>ទម្ងន់សុទ្ធ (Net)</td>
-                  <td className="py-3 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>{wb.netWeight?.toLocaleString()} {unitLabelStr}</td>
-                  <td className="py-3 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
-                  <td className="py-3 px-3 text-black text-right font-bold">-</td>
+                  <td className="py-2 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>ទម្ងន់សុទ្ធ (Net)</td>
+                  <td className="py-2 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>{wb.netWeight?.toLocaleString()} {unitLabelStr}</td>
+                  <td className="py-2 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
+                  <td className="py-2 px-3 text-black text-right font-bold">-</td>
                 </tr>
                 <tr style={{ borderBottom: '1px solid #000000' }}>
-                  <td className="py-3 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>មេគុណកាត់កង (Factor)</td>
-                  <td className="py-3 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>× {wb.deductionFactor || 0.9}</td>
-                  <td className="py-3 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
-                  <td className="py-3 px-3 text-black text-right font-bold">-</td>
+                  <td className="py-2 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>មេគុណកាត់កង (Factor)</td>
+                  <td className="py-2 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>× {wb.deductionFactor || 0.9}</td>
+                  <td className="py-2 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
+                  <td className="py-2 px-3 text-black text-right font-bold">-</td>
                 </tr>
               </>
             )}
@@ -456,14 +479,14 @@ export function CompactInvoiceItem({
               if (row.isWbRow) {
                 return (
                   <tr key={idx} style={{ borderBottom: '1px solid #000000' }}>
-                    <td className="py-3 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>
+                    <td className="py-2 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>
                       {row.label}
                     </td>
-                    <td className="py-3 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>
+                    <td className="py-2 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>
                       {row.val}
                     </td>
-                    <td className="py-3 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
-                    <td className="py-3 px-3 text-black text-right font-bold">-</td>
+                    <td className="py-2 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
+                    <td className="py-2 px-3 text-black text-right font-bold">-</td>
                   </tr>
                 );
               }
@@ -478,7 +501,7 @@ export function CompactInvoiceItem({
 
               return (
                 <tr key={idx} style={{ borderBottom: '1px solid #000000' }}>
-                  <td className="py-3 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>
+                  <td className="py-2 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>
                     {isWater ? (
                       <div>
                         <div className="flex items-center gap-1.5 font-bold text-black">
@@ -504,13 +527,13 @@ export function CompactInvoiceItem({
                       </div>
                     )}
                   </td>
-                  <td className="py-3 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>
+                  <td className="py-2 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>
                     {qtyText}
                   </td>
-                  <td className="py-3 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>
+                  <td className="py-2 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>
                     {unitPriceFormatted}
                   </td>
-                  <td className="py-3 px-3 text-black text-right font-bold">
+                  <td className="py-2 px-3 text-black text-right font-bold">
                     {totalFormatted}
                   </td>
                 </tr>
@@ -520,7 +543,7 @@ export function CompactInvoiceItem({
           <tfoot>
             <tr>
               <td colSpan={3} className="py-3 px-3 text-right font-bold text-sm text-black" style={{ borderRight: '1px solid #000000' }}>
-                សរុបទឹកប្រាក់ត្រូវបង់:
+                {totalDueLabel}
               </td>
               <td className="py-3 px-3 text-right font-bold text-base text-black">
                 {formatCurrency(resolvedFinalAmount)}
@@ -533,7 +556,7 @@ export function CompactInvoiceItem({
       {/* Bottom Footer: QR Code Position & Alignment */}
       <div className="mt-auto pt-2 flex items-start gap-6">
         <div className="inline-flex flex-col items-center shrink-0">
-          <div className="p-0 bg-white border border-black shadow-2xs" style={{ width: 0, minWidth: '100%', aspectRatio: '1 / 1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div className="p-0 bg-white" style={{ width: 0, minWidth: '100%', aspectRatio: '1 / 1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <QRCodeSVG value={qrPayload} size={qrSize * 2} marginSize={0} style={{ width: '100%', height: '100%' }} />
           </div>
           <span className="mt-1.5 text-sm font-bold text-center text-black font-serif whitespace-nowrap">
@@ -573,6 +596,7 @@ export function SingleWholesaleProContent(props: any) {
       qrPayload={qrPayload}
       bankDisplayName={bankDisplayName}
       isSingle={true}
+      language={props.language}
     />
   );
 }

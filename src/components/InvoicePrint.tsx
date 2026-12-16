@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { numberToKhmerWords, numberToEnglishWords } from '../utils/khmerCurrency';
 import { QRCodeSVG } from 'qrcode.react';
+import { jsPDF } from 'jspdf';
 import { SingleWholesaleProContent } from './ProInvoicePrint';
 
 export type InvoiceVisualStyle = 'slip' | 'pro';
@@ -116,8 +117,75 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
   }
 
   const [isPrinting, setIsPrinting] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [isSendingTelegram, setIsSendingTelegram] = useState(false);
   const [telegramStatusMessage, setTelegramStatusMessage] = useState<{ success: boolean; message: string } | null>(null);
+
+  const captureInvoiceCanvasAndPdf = async () => {
+    if (!printableAreaRef.current) return null;
+    const html2canvas = (await import('html2canvas-pro')).default;
+
+    const el = printableAreaRef.current;
+    const prevTransform = el.style.transform;
+    const prevTransformOrigin = el.style.transformOrigin;
+    const prevMargin = el.style.margin;
+    const prevBorder = el.style.border;
+    const prevBoxShadow = el.style.boxShadow;
+
+    el.style.transform = 'none';
+    el.style.transformOrigin = 'initial';
+    el.style.margin = '0 auto';
+    el.style.border = 'none';
+    el.style.boxShadow = 'none';
+
+    const canvas = await html2canvas(el, {
+      scale: 2,
+      useCORS: true,
+      logging: false,
+      backgroundColor: '#ffffff',
+      windowWidth: 800,
+    });
+
+    el.style.transform = prevTransform;
+    el.style.transformOrigin = prevTransformOrigin;
+    el.style.margin = prevMargin;
+    el.style.border = prevBorder;
+    el.style.boxShadow = prevBoxShadow;
+
+    const imageBase64 = canvas.toDataURL('image/png');
+
+    // Generate strictly 1-page A4 PDF scaled cleanly to fit without overflowing to page 2
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const imgData = canvas.toDataURL('image/jpeg', 0.95);
+
+    const ratio = Math.min(pageWidth / canvas.width, pageHeight / canvas.height);
+    const renderWidth = canvas.width * ratio;
+    const renderHeight = canvas.height * ratio;
+    const offsetX = (pageWidth - renderWidth) / 2;
+    const offsetY = 0;
+
+    pdf.addImage(imgData, 'JPEG', offsetX, offsetY, renderWidth, renderHeight);
+
+    return { imageBase64, pdf };
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!printableAreaRef.current || !invoice) return;
+    setIsDownloadingPdf(true);
+    try {
+      const captured = await captureInvoiceCanvasAndPdf();
+      if (captured) {
+        captured.pdf.save(`${invoice.invoiceNumber || 'Invoice'}.pdf`);
+      }
+    } catch (err: any) {
+      console.error('Download PDF error:', err);
+      alert(`បរាជ័យក្នុងការទាញយក PDF: ${err.message || 'Unknown error'}`);
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
 
   const handleSendToTelegram = async () => {
     if (!settings.telegramBotToken || !settings.telegramChatId) {
@@ -129,29 +197,11 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
     setIsSendingTelegram(true);
     setTelegramStatusMessage(null);
     try {
-      const html2canvas = (await import('html2canvas-pro')).default;
-      const el = printableAreaRef.current;
-      const prevTransform = el.style.transform;
-      const prevTransformOrigin = el.style.transformOrigin;
-      const prevMargin = el.style.margin;
+      const captured = await captureInvoiceCanvasAndPdf();
+      if (!captured) return;
 
-      el.style.transform = 'none';
-      el.style.transformOrigin = 'initial';
-      el.style.margin = '0 auto';
-
-      const canvas = await html2canvas(el, {
-        scale: 2,
-        useCORS: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-        windowWidth: 800,
-      });
-
-      el.style.transform = prevTransform;
-      el.style.transformOrigin = prevTransformOrigin;
-      el.style.margin = prevMargin;
-
-      const imageBase64 = canvas.toDataURL('image/png');
+      const { imageBase64, pdf } = captured;
+      const pdfBase64 = pdf.output('datauristring');
 
       const res = await fetch('/api/telegram/send-invoice', {
         method: 'POST',
@@ -159,17 +209,19 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
         body: JSON.stringify({
           botToken: settings.telegramBotToken,
           chatId: settings.telegramChatId,
+          messageThreadId: settings.telegramInvoiceTopicId || settings.telegramBackupTopicId,
           invoiceNumber: invoice.invoiceNumber,
           customerName: invoice.customerName,
           totalAmount: invoice.totalAmount,
           currency: invoice.currency,
           imageBase64,
+          pdfBase64,
         }),
       });
 
       const data = await res.json();
       if (data.success) {
-        setTelegramStatusMessage({ success: true, message: '🟢 បានផ្ញើវិក្កយបត្រទៅ Telegram ជោគជ័យ!' });
+        setTelegramStatusMessage({ success: true, message: '🟢 បានផ្ញើវិក្កយបត្រនិងឯកសារ PDF ទៅ Telegram ជោគជ័យ!' });
         setTimeout(() => setTelegramStatusMessage(null), 5000);
       } else {
         alert(`បរាជ័យក្នុងការផ្ញើទៅ Telegram: ${data.error || 'Unknown error'}`);
@@ -280,150 +332,114 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
   const unitLabelKh = invoice.unit === 'ton' ? 'តោន' : 'គីឡូក្រាម';
   const unitLabelEn = invoice.unit === 'ton' ? 'Tons' : 'Kg';
 
-  const qrPaymentPayload = `KHQR:${settings.bankName || 'ABA'}|ACC:${
-    settings.bankAccountNumber || '001888999'
-  }|AMT:${invoice.totalAmount}|CUR:${invoice.currency}|INV:${invoice.invoiceNumber}`;
+  const qrPaymentPayload = settings.customQrPayload?.trim()
+    ? settings.customQrPayload.trim()
+    : `KHQR:${settings.bankName || 'ABA'}|ACC:${
+        settings.bankAccountNumber || '001888999'
+      }|AMT:${invoice.totalAmount}|CUR:${invoice.currency}|INV:${invoice.invoiceNumber}`;
 
 
   return (
     <div className="max-w-5xl mx-auto pb-12">
       {/* Top Action & Style Controls - Hidden when Printing */}
       <div className="print:hidden space-y-3 mb-6">
-        {/* Navigation & Two Styles Bar: Responsive on mobile & tablet */}
-        <div className="flex flex-col gap-3 bg-white p-3 sm:p-3.5 rounded-xl shadow-sm border border-gray-100">
-
-
-          {/* Row 1: Back, Edit, Delete */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3.5">
+          {/* Row 1: Navigation & Options */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            {/* Navigation Buttons */}
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onBack}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors font-medium text-xs sm:text-sm cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-2 text-slate-700 hover:bg-slate-100 rounded-xl transition-colors font-medium text-xs cursor-pointer border border-slate-200 bg-slate-50"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span className="hidden xs:inline">បញ្ជីវីក្កយបត្រ</span>
-                <span className="xs:hidden">ត្រឡប់</span>
+                <span>បញ្ជីវីក្កយបត្រ</span>
               </button>
               {onEdit && (
                 <button
                   type="button"
                   onClick={() => onEdit(invoice.id)}
-                  className="flex items-center gap-1 px-2.5 py-1.5 text-blue-700 hover:bg-blue-50 rounded-lg transition-colors font-medium text-xs sm:text-sm border border-blue-200 cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-2 text-blue-700 hover:bg-blue-50 rounded-xl transition-colors font-medium text-xs border border-blue-200 cursor-pointer"
                 >
-                  <Edit className="w-3.5 h-3.5" />
+                  <Edit className="w-4 h-4" />
                   <span>កែសម្រួល</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setShowDeleteModal(true)}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors font-medium text-xs sm:text-sm border border-rose-200 cursor-pointer"
-                title="Delete Invoice"
+                className="flex items-center gap-1.5 px-3 py-2 text-rose-600 hover:bg-rose-50 rounded-xl transition-colors font-medium text-xs border border-rose-200 cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-4 h-4" />
                 <span>លុប</span>
               </button>
             </div>
+
+            {/* Template & Language Selectors */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Style Selector */}
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setActiveStyle('slip')}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+                    activeStyle === 'slip'
+                      ? 'bg-white text-slate-900 shadow-2xs font-bold ring-1 ring-slate-900/10'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Receipt className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Slip</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveStyle('pro')}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+                    activeStyle === 'pro'
+                      ? 'bg-white text-slate-900 shadow-2xs font-bold ring-1 ring-slate-900/10'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Table Invoice</span>
+                </button>
+              </div>
+            </div>
           </div>
 
-          {/* Row 2: Styles, Languages, and Unified Print & PDF Buttons */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100">
-            {/* Style Selector */}
-            <div className="flex items-center gap-1 bg-slate-100 p-0.5 sm:p-1 rounded-lg">
-              <button
-                type="button"
-                onClick={() => setActiveStyle('slip')}
-                className={`px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1 sm:gap-1.5 ${
-                  activeStyle === 'slip'
-                    ? 'bg-white text-slate-900 shadow-xs font-bold ring-1 ring-slate-900/10'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Receipt className="w-3 h-3 text-amber-700" />
-                <span>បង្កាន់ដៃ (Slip)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveStyle('pro')}
-                className={`px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer flex items-center gap-1 sm:gap-1.5 ${
-                  activeStyle === 'pro'
-                    ? 'bg-white text-slate-900 shadow-xs font-bold ring-1 ring-slate-900/10'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Sparkles className="w-3 h-3 text-blue-600" />
-                <span>Table Invoice</span>
-              </button>
-            </div>
-
-
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Language Switch */}
-              <div className="flex items-center gap-0.5 bg-gray-100 p-0.5 rounded-lg text-xs">
-                <button
-                  type="button"
-                  onClick={() => setPrintLanguage('both')}
-                  className={`px-1.5 sm:px-2 py-1 rounded font-medium cursor-pointer text-[11px] sm:text-xs ${
-                    printLanguage === 'both' ? 'bg-white text-gray-900 shadow-2xs font-bold' : 'text-gray-600'
-                  }`}
-                >
-                  ទាំងពីរ
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPrintLanguage('khmer')}
-                  className={`px-1.5 sm:px-2 py-1 rounded font-medium cursor-pointer text-[11px] sm:text-xs ${
-                    printLanguage === 'khmer' ? 'bg-white text-gray-900 shadow-2xs font-bold' : 'text-gray-600'
-                  }`}
-                >
-                  ខ្មែរ
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPrintLanguage('english')}
-                  className={`px-1.5 sm:px-2 py-1 rounded font-medium cursor-pointer text-[11px] sm:text-xs ${
-                    printLanguage === 'english' ? 'bg-white text-gray-900 shadow-2xs font-bold' : 'text-gray-600'
-                  }`}
-                >
-                  EN
-                </button>
-              </div>
-
-              {/* Print & PDF Action Buttons */}
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handlePrint}
-                  disabled={isPrinting}
-                  className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-900 text-white font-bold rounded-xl hover:bg-slate-800 active:scale-95 transition-all shadow-sm cursor-pointer text-xs sm:text-sm disabled:opacity-75 whitespace-nowrap"
-                  title="បោះពុម្ពវិក្កយបត្រ (Print Invoice)"
-                >
-                  <Printer className={`w-4 h-4 text-emerald-400 ${isPrinting ? 'animate-pulse' : ''}`} />
-                  <span>{isPrinting ? '...' : 'បោះពុម្ព'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handlePrint}
-                  disabled={isPrinting}
-                  className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-emerald-700 text-white font-bold rounded-xl hover:bg-emerald-800 active:scale-95 transition-all shadow-sm cursor-pointer text-xs sm:text-sm disabled:opacity-75 whitespace-nowrap"
-                  title="ទាញយកជា PDF (Download PDF)"
-                >
-                  <Download className={`w-4 h-4 text-white ${isPrinting ? 'animate-pulse' : ''}`} />
-                  <span>ទាញយក PDF</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSendToTelegram}
-                  disabled={isSendingTelegram}
-                  className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-sky-600 text-white font-bold rounded-xl hover:bg-sky-700 active:scale-95 transition-all shadow-sm cursor-pointer text-xs sm:text-sm disabled:opacity-75 whitespace-nowrap"
-                  title="ផ្ញើវិក្កយបត្រទៅ Telegram Bot (Send to Telegram)"
-                >
-                  <Send className={`w-4 h-4 text-white ${isSendingTelegram ? 'animate-bounce' : ''}`} />
-                  <span>{isSendingTelegram ? 'កំពុងផ្ញើ...' : 'ផ្ញើទៅ Telegram'}</span>
-                </button>
-              </div>
-            </div>
+          {/* Row 2: Prominent Action Buttons (Print, Download PDF, Telegram) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={handlePrint}
+              disabled={isPrinting}
+              className="flex items-center justify-center gap-2 py-2.5 px-4 bg-slate-900 text-white font-bold rounded-xl hover:bg-slate-800 active:scale-98 transition-all shadow-xs cursor-pointer text-xs disabled:opacity-75"
+              title="បោះពុម្ពវិក្កយបត្រ (Print Invoice)"
+            >
+              <Printer className={`w-4 h-4 text-emerald-400 ${isPrinting ? 'animate-pulse' : ''}`} />
+              <span>{isPrinting ? 'កំពុងបោះពុម្ព...' : 'បោះពុម្ពវិក្កយបត្រ (Print)'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={isDownloadingPdf}
+              className="flex items-center justify-center gap-2 py-2.5 px-4 bg-emerald-700 text-white font-bold rounded-xl hover:bg-emerald-800 active:scale-98 transition-all shadow-xs cursor-pointer text-xs disabled:opacity-75"
+              title="ទាញយកជា PDF (Download PDF)"
+            >
+              <Download className={`w-4 h-4 text-white ${isDownloadingPdf ? 'animate-pulse' : ''}`} />
+              <span>{isDownloadingPdf ? 'កំពុងទាញយក PDF...' : 'ទាញយកជា PDF'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleSendToTelegram}
+              disabled={isSendingTelegram}
+              className="flex items-center justify-center gap-2 py-2.5 px-4 bg-sky-600 text-white font-bold rounded-xl hover:bg-sky-700 active:scale-98 transition-all shadow-xs cursor-pointer text-xs disabled:opacity-75"
+              title="ផ្ញើវិក្កយបត្រទៅ Telegram Bot (Send to Telegram)"
+            >
+              <Send className={`w-4 h-4 text-white ${isSendingTelegram ? 'animate-bounce' : ''}`} />
+              <span>{isSendingTelegram ? 'កំពុងផ្ញើ...' : 'ផ្ញើទៅ Telegram'}</span>
+            </button>
           </div>
         </div>
       </div>
@@ -476,8 +492,8 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
               }}
               className={
                 activeStyle === 'pro'
-                  ? 'w-[210mm] min-w-[760px] max-w-[210mm] min-h-[297mm] bg-white text-slate-900 shadow-[0_14px_50px_rgba(0,0,0,0.16)] border border-slate-300/90 rounded-none print:shadow-none print:border-none print:rounded-none print:w-[200mm] print:h-[285mm] print:max-h-[285mm] print:m-0 print:p-2 transition-all'
-                  : 'w-full max-w-[130mm] bg-white text-slate-900 shadow-lg border border-slate-300/80 rounded-lg print:shadow-none print:border-none print:rounded-none'
+                  ? 'w-[210mm] min-w-[760px] max-w-[210mm] min-h-[297mm] bg-white text-slate-900 shadow-[0_14px_50px_rgba(0,0,0,0.16)] rounded-none print:shadow-none print:border-none print:rounded-none print:w-[200mm] print:h-[285mm] print:max-h-[285mm] print:m-0 print:p-2 transition-all'
+                  : 'w-full max-w-[130mm] bg-white text-slate-900 shadow-lg rounded-lg print:shadow-none print:border-none print:rounded-none'
               }
             >
           {activeStyle === 'slip' ? (
@@ -815,7 +831,7 @@ function CleanInvoiceTemplate({
             <div className="py-3 sm:py-3.5 print:py-1 border-b border-dashed border-slate-300 space-y-2 sm:space-y-2.5 print:space-y-0.5">
               <div className="flex justify-between items-center">
                 <span className="font-khmer text-slate-700 text-sm sm:text-base font-semibold">
-                  ទម្ងន់សរុប (Gross):
+                  ទម្ងន់សរុប:
                 </span>
                 <strong className="text-slate-950 font-bold text-base sm:text-lg font-mono">
                   {wb.grossWeight.toLocaleString()} {unitLabelKh}
@@ -823,7 +839,7 @@ function CleanInvoiceTemplate({
               </div>
               <div className="flex justify-between items-center text-rose-700">
                 <span className="font-khmer font-semibold text-sm sm:text-base">
-                  ទម្ងន់រថយន្តទទេ (Tare):
+                  ទម្ងន់រថយន្តទទេ:
                 </span>
                 <strong className="font-bold text-base sm:text-lg font-mono">
                   -{wb.tareWeight.toLocaleString()} {unitLabelKh}
@@ -831,7 +847,7 @@ function CleanInvoiceTemplate({
               </div>
               <div className="flex justify-between items-center text-blue-900 font-bold">
                 <span className="font-khmer text-sm sm:text-base">
-                  ទម្ងន់ទំនិញសុទ្ធ (Net):
+                  ទម្ងន់ទំនិញសុទ្ធ:
                 </span>
                 <strong className="text-base sm:text-lg font-mono">
                   {wb.netWeight.toLocaleString()} {unitLabelKh}
@@ -840,7 +856,7 @@ function CleanInvoiceTemplate({
               {wb.deductionFactor && (
                 <div className="flex justify-between items-center text-amber-800">
                   <span className="font-khmer font-semibold text-sm sm:text-base">
-                    មេគុណកាត់កង (Factor):
+                    មេគុណកាត់កង:
                   </span>
                   <strong className="text-base sm:text-lg font-mono">
                     ×{wb.deductionFactor}
@@ -849,7 +865,7 @@ function CleanInvoiceTemplate({
               )}
               <div className="flex justify-between items-center text-emerald-950 font-black border-t border-slate-300 pt-2.5 print:pt-1 mt-1 text-base sm:text-lg">
                 <span className="font-khmer font-bold">
-                  ទម្ងន់ទូទាត់ (Payable):
+                  ទម្ងន់ទូទាត់:
                 </span>
                 <span className="text-lg sm:text-xl font-black font-mono">
                   {wb.payableWeight.toLocaleString()} {unitLabelKh}
@@ -1046,25 +1062,25 @@ function CompactScaleSlipTemplate(props: CommonTemplateProps) {
       {wb && showWeighbridge && (
         <div className="py-2.5 border-b border-dashed border-slate-300 space-y-1 text-xs">
           <div className="flex justify-between">
-            <span>ទម្ងន់សរុប (Gross):</span>
+            <span>ទម្ងន់សរុប:</span>
             <strong>{wb.grossWeight.toLocaleString()} {unitLabelKh}</strong>
           </div>
           <div className="flex justify-between text-rose-700">
-            <span>ទម្ងន់រថយន្តទទេ (Tare):</span>
+            <span>ទម្ងន់រថយន្តទទេ:</span>
             <strong>-{wb.tareWeight.toLocaleString()} {unitLabelKh}</strong>
           </div>
           <div className="flex justify-between text-blue-900 font-bold">
-            <span>ទម្ងន់ទំនិញសុទ្ធ (Net):</span>
+            <span>ទម្ងន់ទំនិញសុទ្ធ:</span>
             <strong>{wb.netWeight.toLocaleString()} {unitLabelKh}</strong>
           </div>
           {wb.deductionFactor && (
             <div className="flex justify-between text-amber-800">
-              <span>មេគុណកាត់កង (Factor):</span>
+              <span>មេគុណកាត់កង:</span>
               <strong>×{wb.deductionFactor}</strong>
             </div>
           )}
           <div className="flex justify-between text-emerald-950 font-black border-t border-slate-200 pt-1">
-            <span>ទម្ងន់ទូទាត់ (Payable):</span>
+            <span>ទម្ងន់ទូទាត់:</span>
             <span>{wb.payableWeight.toLocaleString()} {unitLabelKh}</span>
           </div>
         </div>
@@ -1096,7 +1112,7 @@ function CompactScaleSlipTemplate(props: CommonTemplateProps) {
 
       {showQr && (
         <div className="py-3 text-center border-b border-dashed border-slate-300">
-          <div className="inline-block p-1 bg-white border border-slate-200 rounded">
+          <div className="inline-block p-1 bg-white">
             <QRCodeSVG value={qrPaymentPayload} size={80} />
           </div>
           <span className="text-[9px] text-slate-500 block mt-1">KHQR PAYMENT</span>

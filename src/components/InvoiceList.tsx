@@ -130,53 +130,57 @@ export default function InvoiceList({ onView, onEdit, onCreateNew }: InvoiceList
       {/* Search & Invoices Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         {/* Search & Date Filter Toolbar */}
-        <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[280px]">
-            <div className="relative flex-1 min-w-[200px] max-w-xs">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <div className="p-4 border-b border-slate-200 bg-slate-50/70 space-y-3">
+          {/* Row 1: Results Count Badge on Left & Search Input Beside */}
+          <div className="flex flex-row items-center gap-2 sm:gap-3">
+            <div className="text-[11px] sm:text-xs font-medium text-slate-600 bg-white px-2.5 sm:px-3.5 py-2.5 rounded-xl border border-slate-200 shadow-2xs whitespace-nowrap shrink-0">
+              បង្ហាញ <span className="font-bold text-blue-600">{filteredInvoices.length}</span> នៃ {invoices.length}
+            </div>
+
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="ស្វែងរកអតិថិជន ផ្លាកលេខឡាន លេខប័ណ្ណ..."
-                className="w-full pl-10 pr-3.5 py-2 text-xs font-medium border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
+                className="w-full pl-9 pr-3 py-2.5 text-xs font-medium border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
               />
             </div>
+          </div>
 
-            {/* Date Filters */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <div className="flex items-center gap-1 bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 shadow-2xs text-xs">
-                <span className="text-slate-500 font-semibold">ពី:</span>
+          {/* Row 2: Date Filters & Clear */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="grid grid-cols-2 gap-2 flex-1">
+              <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-3 py-2 shadow-2xs text-xs">
+                <span className="text-slate-500 font-semibold shrink-0">ពី:</span>
                 <input
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="outline-none font-medium text-slate-800 bg-transparent cursor-pointer"
+                  className="w-full outline-none font-medium text-slate-800 bg-transparent cursor-pointer"
                 />
               </div>
-              <div className="flex items-center gap-1 bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 shadow-2xs text-xs">
-                <span className="text-slate-500 font-semibold">ដល់:</span>
+              <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-3 py-2 shadow-2xs text-xs">
+                <span className="text-slate-500 font-semibold shrink-0">ដល់:</span>
                 <input
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="outline-none font-medium text-slate-800 bg-transparent cursor-pointer"
+                  className="w-full outline-none font-medium text-slate-800 bg-transparent cursor-pointer"
                 />
               </div>
-              {(startDate || endDate) && (
-                <button
-                  type="button"
-                  onClick={() => { setStartDate(''); setEndDate(''); }}
-                  className="px-2.5 py-1.5 text-xs text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl border border-rose-200 transition-colors cursor-pointer font-semibold whitespace-nowrap"
-                >
-                  សម្អាត
-                </button>
-              )}
             </div>
-          </div>
 
-          <div className="text-xs font-medium text-slate-600 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs whitespace-nowrap">
-            បង្ហាញ <span className="font-bold text-blue-600">{filteredInvoices.length}</span> នៃ {invoices.length} វិក្កយបត្រ
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => { setStartDate(''); setEndDate(''); }}
+                className="px-3 py-2 text-xs text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl border border-rose-200 transition-colors cursor-pointer font-semibold whitespace-nowrap"
+              >
+                សម្អាត
+              </button>
+            )}
           </div>
         </div>
 

@@ -1,0 +1,325 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Individual user profile document stored at users/{userId}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google account.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Profile avatar URL.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "A commodity/product managed by an individual user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "unitPrice": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "name", "unitPrice", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Weighbridge & commercial invoice owned by an individual user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invoiceNumber": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "customerName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "customerPhone": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "customerAddress": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "truckPlateNumber": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "driverName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "items": {
+          "type": "array"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "depositAmount": {
+          "type": "number"
+        },
+        "remainingAmount": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["cash", "transfer", "credit"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["paid", "partial", "pending"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["KHR", "USD"]
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["ton", "kg"]
+        },
+        "exchangeRate": {
+          "type": "number"
+        },
+        "templateStyle": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "tableStyle": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "invoiceLanguage": {
+          "type": "string",
+          "enum": ["khmer", "english", "both"]
+        },
+        "weighbridge": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "invoiceNumber", "customerName", "date", "items", "totalAmount", "currency", "unit", "exchangeRate", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Depot & app settings for an individual user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "themeColor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "defaultCurrency": {
+          "type": "string",
+          "enum": ["KHR", "USD"]
+        },
+        "exchangeRate": {
+          "type": "number"
+        },
+        "defaultUnit": {
+          "type": "string",
+          "enum": ["ton", "kg"]
+        },
+        "companyNameKhmer": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "companyNameEnglish": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "companyTagline": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "companyAddressKhmer": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "companyPhone": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "companyPhoneSecondary": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "sellerName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "weighMasterName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "cashierName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "bankName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "bankAccountName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "bankAccountNumber": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "showStamp": {
+          "type": "boolean"
+        },
+        "stampText": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "invoiceTemplate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "tableStyle": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "invoiceLanguage": {
+          "type": "string",
+          "enum": ["khmer", "english", "both"]
+        },
+        "telegramBotToken": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "telegramChatId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "telegramBackupTopicId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "telegramDailyAlertTopicId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "dailyAlertEnabled": {
+          "type": "boolean"
+        },
+        "dailyAlertTime": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "customQrPayload": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "themeColor", "defaultCurrency", "exchangeRate", "defaultUnit", "companyNameKhmer", "companyNameEnglish", "sellerName", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile root document keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Per-user products catalog isolated to owner UID."
+    },
+    "/users/{userId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Per-user weighbridge and commercial invoices isolated to owner UID."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Per-user depot settings document isolated to owner UID."
+    }
+  }
+}

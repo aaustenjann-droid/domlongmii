@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from '../store';
 import { InvoiceItem, WeighbridgeRecord } from '../types';
 import { Plus, Trash2, Save, Scale, Truck, ChevronDown, ChevronUp, UserCheck, X, Clock, ChevronsUpDown } from 'lucide-react';
@@ -44,8 +45,12 @@ export default function InvoiceForm({ onSave, onDelete, initialInvoiceId }: Invo
     existingInvoice?.currency || settings.defaultCurrency
   );
   const [unit, setUnit] = useState<'ton' | 'kg'>(existingInvoice?.unit || settings.defaultUnit);
-  const [templateStyle, setTemplateStyle] = useState<'depot' | 'modern' | 'slip' | 'pro'>(
-    existingInvoice?.templateStyle || settings.invoiceTemplate || 'modern'
+  const [templateStyle, setTemplateStyle] = useState<'depot' | 'modern' | 'slip' | 'pro' | string>(
+    existingInvoice?.templateStyle === 'slip' || existingInvoice?.templateStyle === 'pro'
+      ? existingInvoice.templateStyle
+      : settings.invoiceTemplate === 'slip'
+        ? 'slip'
+        : 'pro'
   );
 
   // Items
@@ -581,181 +586,183 @@ export default function InvoiceForm({ onSave, onDelete, initialInvoiceId }: Invo
         </div>
 
         {/* Weighbridge Bottom-Sheet Modal */}
-        {isWeighbridgeModalOpen && (
-          <div
-            className={`fixed inset-0 z-[999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-xs transition-opacity duration-300 ease-out ${
-              isModalAnimating ? 'opacity-100' : 'opacity-0'
-            }`}
-            onClick={closeWeighbridgeModal}
-          >
+        {isWeighbridgeModalOpen &&
+          createPortal(
             <div
-              className={`w-full max-w-lg bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col h-full sm:h-auto sm:max-h-[92vh] m-0 transform transition-transform duration-300 ease-out ${
-                isModalAnimating ? 'translate-y-0 sm:scale-100' : 'translate-y-full sm:translate-y-6 sm:scale-95'
+              className={`fixed inset-0 z-[999] flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-xs transition-opacity duration-300 ease-out ${
+                isModalAnimating ? 'opacity-100' : 'opacity-0'
               }`}
-              onClick={(e) => e.stopPropagation()}
+              onClick={closeWeighbridgeModal}
             >
-              {/* Drag Handle Bar for Mobile */}
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto my-3 sm:hidden"></div>
+              <div
+                className={`w-full max-w-lg bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[86vh] mt-12 sm:mt-0 transform transition-transform duration-300 ease-out ${
+                  isModalAnimating ? 'translate-y-0 sm:scale-100' : 'translate-y-full sm:translate-y-6 sm:scale-95'
+                }`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Drag Handle Bar for Mobile */}
+                <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto my-3 sm:hidden"></div>
 
-              {/* Header */}
-              <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
-                    <Scale className="w-5 h-5" />
+                {/* Header */}
+                <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
+                      <Scale className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-base font-khmer text-slate-900">
+                        ម៉ាស៊ីនគណនាថ្លឹងជញ្ជីងរថយន្ត
+                      </h3>
+                      <p className="text-xs text-slate-500 font-medium font-mono">
+                        Weighbridge Scale Calculator
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="font-bold text-base font-khmer text-slate-900">
-                      ម៉ាស៊ីនគណនាថ្លឹងជញ្ជីងរថយន្ត
-                    </h3>
-                    <p className="text-xs text-slate-500 font-medium font-mono">
-                      Weighbridge Scale Calculator
-                    </p>
-                  </div>
+
+                  <button
+                    type="button"
+                    onClick={closeWeighbridgeModal}
+                    className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-sm font-bold cursor-pointer transition-colors"
+                  >
+                    ✕
+                  </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={closeWeighbridgeModal}
-                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-sm font-bold cursor-pointer transition-colors"
-                >
-                  ✕
-                </button>
-              </div>
+                {/* Modal Body */}
+                <div className="p-5 md:p-6 overflow-y-auto space-y-5">
+                  {/* Live Result Banner */}
+                  <div className="bg-gradient-to-br from-emerald-50 to-teal-50/70 border border-emerald-200/80 rounded-2xl p-4 flex items-center justify-between gap-4 shadow-2xs">
+                    <div>
+                      <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block font-khmer">
+                        ទម្ងន់ទូទាត់ជាក់ស្តែង (Net Payable)
+                      </span>
+                      <div className="text-3xl font-extrabold text-emerald-700 font-mono mt-0.5">
+                        {payableWeightCalc.toLocaleString()} <span className="text-base font-semibold">{unit === 'ton' ? 'តោន' : 'Kg'}</span>
+                      </div>
+                    </div>
 
-              {/* Modal Body */}
-              <div className="p-5 md:p-6 overflow-y-auto space-y-5">
-                {/* Live Result Banner */}
-                <div className="bg-gradient-to-br from-emerald-50 to-teal-50/70 border border-emerald-200/80 rounded-2xl p-4 flex items-center justify-between gap-4 shadow-2xs">
-                  <div>
-                    <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block font-khmer">
-                      ទម្ងន់ទូទាត់ជាក់ស្តែង (Net Payable)
-                    </span>
-                    <div className="text-3xl font-extrabold text-emerald-700 font-mono mt-0.5">
-                      {payableWeightCalc.toLocaleString()} <span className="text-base font-semibold">{unit === 'ton' ? 'តោន' : 'Kg'}</span>
+                    <div className="text-right space-y-0.5 text-xs font-mono">
+                      <div className="text-slate-600">
+                        សុទ្ធ (Net): <strong className="text-slate-900">{netWeightCalc.toLocaleString()}</strong>
+                      </div>
+                      <div className="text-rose-700">
+                        កាត់កង (-): <strong>{deductionAmtCalc.toLocaleString()}</strong>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="text-right space-y-0.5 text-xs font-mono">
-                    <div className="text-slate-600">
-                      សុទ្ធ (Net): <strong className="text-slate-900">{netWeightCalc.toLocaleString()}</strong>
+                  {/* Input Fields: Gross & Tare Side-by-Side */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1 text-xs">
+                        ទម្ងន់សរុប (Gross)
+                      </label>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="any"
+                        value={grossWeight}
+                        onChange={(e) => setGrossWeight(e.target.value ? Number(e.target.value) : '')}
+                        placeholder={unit === 'ton' ? '34.50' : '34500'}
+                        className="w-full px-3.5 py-3 text-base font-mono font-bold border border-slate-300 rounded-xl outline-none bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                      />
                     </div>
-                    <div className="text-rose-700">
-                      កាត់កង (-): <strong>{deductionAmtCalc.toLocaleString()}</strong>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1 text-xs">
+                        ទម្ងន់ឡានទទេ (Tare)
+                      </label>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="any"
+                        value={tareWeight}
+                        onChange={(e) => setTareWeight(e.target.value ? Number(e.target.value) : '')}
+                        placeholder={unit === 'ton' ? '11.20' : '11200'}
+                        className="w-full px-3.5 py-3 text-base font-mono font-bold border border-slate-300 rounded-xl outline-none bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                      />
                     </div>
                   </div>
-                </div>
 
-                {/* Input Fields: Gross & Tare Side-by-Side */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1 text-xs">
-                      ទម្ងន់សរុប (Gross)
+                  {/* Dirt / Moisture Deduction (%) */}
+                  <div className="space-y-2">
+                    <div className="flex justify-between items-center text-xs">
+                      <label className="font-semibold text-slate-700">
+                        កាត់ដី / សំណើម (%)
+                      </label>
+                      <span className="font-mono font-bold text-emerald-700">{deductionPercent}%</span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {[0, 1, 2, 3, 5, 10].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => setDeductionPercent(pct)}
+                          className={`flex-1 py-2 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
+                            deductionPercent === pct
+                              ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                    </div>
+
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      step="0.1"
+                      value={deductionPercent}
+                      onChange={(e) => setDeductionPercent(e.target.value !== '' ? Number(e.target.value) : 0)}
+                      placeholder="វាយបញ្ជូលភាគរយកាត់កង (%)"
+                      className="w-full px-3.5 py-2 text-xs font-mono border border-slate-300 rounded-xl outline-none bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                    />
+                  </div>
+
+                  {/* Price / Kg */}
+                  <div className="space-y-1">
+                    <label className="block font-semibold text-slate-700 text-xs">
+                      តម្លៃ/គីឡូ (Price/Kg - {currency})
                     </label>
                     <input
                       type="number"
                       inputMode="decimal"
                       step="any"
-                      value={grossWeight}
-                      onChange={(e) => setGrossWeight(e.target.value ? Number(e.target.value) : '')}
-                      placeholder={unit === 'ton' ? '34.50' : '34500'}
-                      className="w-full px-3.5 py-3 text-base font-mono font-bold border border-slate-300 rounded-xl outline-none bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1 text-xs">
-                      ទម្ងន់ឡានទទេ (Tare)
-                    </label>
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      step="any"
-                      value={tareWeight}
-                      onChange={(e) => setTareWeight(e.target.value ? Number(e.target.value) : '')}
-                      placeholder={unit === 'ton' ? '11.20' : '11200'}
-                      className="w-full px-3.5 py-3 text-base font-mono font-bold border border-slate-300 rounded-xl outline-none bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                      value={scaleProductPriceKg}
+                      onChange={(e) => handleScalePricePerKgChange(e.target.value)}
+                      placeholder="260"
+                      className="w-full px-3.5 py-2 text-sm font-mono font-bold border border-slate-300 rounded-xl outline-none bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                     />
                   </div>
                 </div>
 
-                {/* Dirt / Moisture Deduction (%) */}
-                <div className="space-y-2">
-                  <div className="flex justify-between items-center text-xs">
-                    <label className="font-semibold text-slate-700">
-                      កាត់ដី / សំណើម (%)
-                    </label>
-                    <span className="font-mono font-bold text-emerald-700">{deductionPercent}%</span>
-                  </div>
+                {/* Sticky Footer Buttons */}
+                <div className="p-4 pb-8 sm:pb-4 border-t border-slate-200 bg-slate-50 flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGrossWeight('');
+                      setTareWeight('');
+                      setDeductionPercent(0);
+                    }}
+                    className="w-1/3 py-3 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                  >
+                    សម្អាត (Reset)
+                  </button>
 
-                  <div className="flex items-center gap-2">
-                    {[0, 1, 2, 3, 5, 10].map((pct) => (
-                      <button
-                        key={pct}
-                        type="button"
-                        onClick={() => setDeductionPercent(pct)}
-                        className={`flex-1 py-2 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
-                          deductionPercent === pct
-                            ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {pct}%
-                      </button>
-                    ))}
-                  </div>
-
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.1"
-                    value={deductionPercent}
-                    onChange={(e) => setDeductionPercent(e.target.value !== '' ? Number(e.target.value) : 0)}
-                    placeholder="វាយបញ្ជូលភាគរយកាត់កង (%)"
-                    className="w-full px-3.5 py-2 text-xs font-mono border border-slate-300 rounded-xl outline-none bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                  />
-                </div>
-
-                {/* Price / Kg */}
-                <div className="space-y-1">
-                  <label className="block font-semibold text-slate-700 text-xs">
-                    តម្លៃ/គីឡូ (Price/Kg - {currency})
-                  </label>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    value={scaleProductPriceKg}
-                    onChange={(e) => handleScalePricePerKgChange(e.target.value)}
-                    placeholder="260"
-                    className="w-full px-3.5 py-2 text-sm font-mono font-bold border border-slate-300 rounded-xl outline-none bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyWeighbridgeModal}
+                    className="w-2/3 py-3 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md shadow-emerald-200 transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <span>បញ្ចូលទៅក្នុងវិក្កយបត្រ ✓</span>
+                  </button>
                 </div>
               </div>
-
-              {/* Sticky Footer Buttons */}
-              <div className="p-4 pb-8 sm:pb-4 border-t border-slate-200 bg-slate-50 flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGrossWeight('');
-                    setTareWeight('');
-                    setDeductionPercent(0);
-                  }}
-                  className="w-1/3 py-3 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
-                >
-                  សម្អាត (Reset)
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleApplyWeighbridgeModal}
-                  className="w-2/3 py-3 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md shadow-emerald-200 transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                >
-                  <span>បញ្ចូលទៅក្នុងវិក្កយបត្រ ✓</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+            </div>,
+            document.body
+          )}
 
         {/* SECTION 2: CUSTOMER & VEHICLE INFO (Trigger Card & Bottom-Sheet Modal) */}
         <div 
@@ -824,168 +831,170 @@ export default function InvoiceForm({ onSave, onDelete, initialInvoiceId }: Invo
         </div>
 
         {/* Customer & Vehicle Bottom-Sheet Modal */}
-        {isCustomerModalOpen && (
-          <div
-            className={`fixed inset-0 z-[999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-xs transition-opacity duration-300 ease-out ${
-              isCustomerModalAnimating ? 'opacity-100' : 'opacity-0'
-            }`}
-            onClick={closeCustomerModal}
-          >
+        {isCustomerModalOpen &&
+          createPortal(
             <div
-              className={`w-full max-w-lg bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col h-full sm:h-auto sm:max-h-[92vh] m-0 transform transition-transform duration-300 ease-out ${
-                isCustomerModalAnimating ? 'translate-y-0 sm:scale-100' : 'translate-y-full sm:translate-y-6 sm:scale-95'
+              className={`fixed inset-0 z-[999] flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-xs transition-opacity duration-300 ease-out ${
+                isCustomerModalAnimating ? 'opacity-100' : 'opacity-0'
               }`}
-              onClick={(e) => e.stopPropagation()}
+              onClick={closeCustomerModal}
             >
-              {/* Drag Handle Bar for Mobile */}
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto my-3 sm:hidden"></div>
+              <div
+                className={`w-full max-w-lg bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[86vh] mt-12 sm:mt-0 transform transition-transform duration-300 ease-out ${
+                  isCustomerModalAnimating ? 'translate-y-0 sm:scale-100' : 'translate-y-full sm:translate-y-6 sm:scale-95'
+                }`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Drag Handle Bar for Mobile */}
+                <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto my-3 sm:hidden"></div>
 
-              {/* Header */}
-              <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
-                    <Truck className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-base font-khmer text-slate-900">
-                      ព័ត៌មានអតិថិជន & រថយន្តដឹកជញ្ជូន
-                    </h3>
-                    <p className="text-xs text-slate-500 font-medium font-mono">
-                      Customer & Vehicle Information
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={closeCustomerModal}
-                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-sm font-bold cursor-pointer transition-colors"
-                >
-                  ✕
-                </button>
-              </div>
-
-              {/* Modal Body */}
-              <div className="p-5 md:p-6 overflow-y-auto space-y-4">
-                {pastCustomers.length > 0 && (
-                  <div className="flex items-center gap-3 p-3 bg-blue-50/60 rounded-xl border border-blue-200/70 text-xs">
-                    <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
-                    <div className="flex-1">
-                      <label className="block text-[11px] font-semibold text-blue-900 mb-1">
-                        ជ្រើសរើសពីអតិថិជនធ្លាប់កត់ត្រា (Select from previous customers):
-                      </label>
-                      <select
-                        onChange={(e) => {
-                          handleSelectPastCustomer(e.target.value);
-                        }}
-                        defaultValue=""
-                        className="w-full px-3 py-2 text-xs bg-white border border-blue-300 rounded-lg outline-none font-medium text-slate-800"
-                      >
-                        <option value="">-- ជ្រើសរើសពីបញ្ជីចាស់ ឬវាយបញ្ចូលថ្មីខាងក្រោម --</option>
-                        {pastCustomers.map((c, i) => (
-                          <option key={i} value={c.name}>
-                            {c.name} {c.plate ? `(ឡាន: ${c.plate})` : ''} {c.phone ? `- ${c.phone}` : ''}
-                          </option>
-                        ))}
-                      </select>
+                {/* Header */}
+                <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
+                      <Truck className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-base font-khmer text-slate-900">
+                        ព័ត៌មានអតិថិជន & រថយន្តដឹកជញ្ជូន
+                      </h3>
+                      <p className="text-xs text-slate-500 font-medium font-mono">
+                        Customer & Vehicle Information
+                      </p>
                     </div>
                   </div>
-                )}
 
-                <div className="space-y-4 text-xs">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      ឈ្មោះអតិថិជន / ម្ចាស់ទំនិញ
-                      <span className="text-slate-400 font-normal ml-1">(ស្រេចចិត្ត / Optional)</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="ឧ. សុខ ចាន់ដារ៉ា"
-                      className="w-full px-3.5 py-3 text-sm border border-slate-300 rounded-xl bg-white shadow-2xs outline-none font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                    />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={closeCustomerModal}
+                    className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-sm font-bold cursor-pointer transition-colors"
+                  >
+                    ✕
+                  </button>
+                </div>
 
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      លេខទូរស័ព្ទ (Phone Number)
-                      <span className="text-slate-400 font-normal ml-1">(Optional)</span>
-                    </label>
-                    <input
-                      type="tel"
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                      placeholder="012 876 543"
-                      className="w-full px-3.5 py-3 text-sm border border-slate-300 rounded-xl bg-white shadow-2xs outline-none font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                    />
-                  </div>
+                {/* Modal Body */}
+                <div className="p-5 md:p-6 overflow-y-auto space-y-4">
+                  {pastCustomers.length > 0 && (
+                    <div className="flex items-center gap-3 p-3 bg-blue-50/60 rounded-xl border border-blue-200/70 text-xs">
+                      <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
+                      <div className="flex-1">
+                        <label className="block text-[11px] font-semibold text-blue-900 mb-1">
+                          ជ្រើសរើសពីអតិថិជនធ្លាប់កត់ត្រា (Select from previous customers):
+                        </label>
+                        <select
+                          onChange={(e) => {
+                            handleSelectPastCustomer(e.target.value);
+                          }}
+                          defaultValue=""
+                          className="w-full px-3 py-2 text-xs bg-white border border-blue-300 rounded-lg outline-none font-medium text-slate-800"
+                        >
+                          <option value="">-- ជ្រើសរើសពីបញ្ជីចាស់ ឬវាយបញ្ចូលថ្មីខាងក្រោម --</option>
+                          {pastCustomers.map((c, i) => (
+                            <option key={i} value={c.name}>
+                              {c.name} {c.plate ? `(ឡាន: ${c.plate})` : ''} {c.phone ? `- ${c.phone}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
 
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      អាសយដ្ឋាន (Address / Depot Location)
-                      <span className="text-slate-400 font-normal ml-1">(Optional)</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={customerAddress}
-                      onChange={(e) => setCustomerAddress(e.target.value)}
-                      placeholder="ឧ. ស្រុកសង្កែ ខេត្តបាត់ដំបង"
-                      className="w-full px-3.5 py-3 text-sm border border-slate-300 rounded-xl bg-white shadow-2xs outline-none font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                    />
-                  </div>
+                  <div className="space-y-4 text-xs">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">
+                        ឈ្មោះអតិថិជន / ម្ចាស់ទំនិញ
+                        <span className="text-slate-400 font-normal ml-1">(ស្រេចចិត្ត / Optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        placeholder="ឧ. សុខ ចាន់ដារ៉ា"
+                        className="w-full px-3.5 py-3 text-sm border border-slate-300 rounded-xl bg-white shadow-2xs outline-none font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      />
+                    </div>
 
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      ផ្លាកលេខរថយន្ត (Truck Plate #)
-                      <span className="text-slate-400 font-normal ml-1">(Optional)</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={truckPlateNumber}
-                      onChange={(e) => setTruckPlateNumber(e.target.value)}
-                      placeholder="ឧ. បាត់ដំបង 3B-8899"
-                      className="w-full px-3.5 py-3 text-sm font-mono border border-slate-300 rounded-xl bg-white shadow-2xs outline-none uppercase font-bold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                    />
-                  </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">
+                        លេខទូរស័ព្ទ (Phone Number)
+                        <span className="text-slate-400 font-normal ml-1">(Optional)</span>
+                      </label>
+                      <input
+                        type="tel"
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        placeholder="012 876 543"
+                        className="w-full px-3.5 py-3 text-sm border border-slate-300 rounded-xl bg-white shadow-2xs outline-none font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      />
+                    </div>
 
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      ឈ្មោះអ្នកបើកបរ (Driver Name)
-                      <span className="text-slate-400 font-normal ml-1">(Optional)</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={driverName}
-                      onChange={(e) => setDriverName(e.target.value)}
-                      placeholder="ឧ. ម៉ៅ វិបុល"
-                      className="w-full px-3.5 py-3 text-sm border border-slate-300 rounded-xl bg-white shadow-2xs outline-none font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                    />
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">
+                        អាសយដ្ឋាន (Address / Depot Location)
+                        <span className="text-slate-400 font-normal ml-1">(Optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={customerAddress}
+                        onChange={(e) => setCustomerAddress(e.target.value)}
+                        placeholder="ឧ. ស្រុកសង្កែ ខេត្តបាត់ដំបង"
+                        className="w-full px-3.5 py-3 text-sm border border-slate-300 rounded-xl bg-white shadow-2xs outline-none font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">
+                        ផ្លាកលេខរថយន្ត (Truck Plate #)
+                        <span className="text-slate-400 font-normal ml-1">(Optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={truckPlateNumber}
+                        onChange={(e) => setTruckPlateNumber(e.target.value)}
+                        placeholder="ឧ. បាត់ដំបង 3B-8899"
+                        className="w-full px-3.5 py-3 text-sm font-mono border border-slate-300 rounded-xl bg-white shadow-2xs outline-none uppercase font-bold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">
+                        ឈ្មោះអ្នកបើកបរ (Driver Name)
+                        <span className="text-slate-400 font-normal ml-1">(Optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={driverName}
+                        onChange={(e) => setDriverName(e.target.value)}
+                        placeholder="ឧ. ម៉ៅ វិបុល"
+                        className="w-full px-3.5 py-3 text-sm border border-slate-300 rounded-xl bg-white shadow-2xs outline-none font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Sticky Footer Buttons */}
-              <div className="p-4 pb-8 sm:pb-4 border-t border-slate-200 bg-slate-50 flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleClearCustomerFields}
-                  className="w-1/3 py-3 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
-                >
-                  សម្អាត (Reset)
-                </button>
+                {/* Sticky Footer Buttons */}
+                <div className="p-4 pb-8 sm:pb-4 border-t border-slate-200 bg-slate-50 flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleClearCustomerFields}
+                    className="w-1/3 py-3 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                  >
+                    សម្អាត (Reset)
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={closeCustomerModal}
-                  className="w-2/3 py-3 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-md shadow-blue-200 transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                >
-                  <span>រក្សាទុកទិន្នន័យអតិថិជន ✓</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={closeCustomerModal}
+                    className="w-2/3 py-3 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-md shadow-blue-200 transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <span>រក្សាទុកទិន្នន័យអតិថិជន ✓</span>
+                  </button>
+                </div>
               </div>
-            </div>
-          </div>
-        )}
+            </div>,
+            document.body
+          )}
 
         {/* SECTION 4: Direct Add Additional Item */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 md:p-6">
