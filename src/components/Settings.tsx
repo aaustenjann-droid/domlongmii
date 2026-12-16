@@ -4,6 +4,7 @@ import { Save, RefreshCw, Stamp, Building2, User, CreditCard, Table2, FileText, 
 import { TableStyle } from '../types';
 import jsQR from 'jsqr';
 import { QRCodeSVG } from 'qrcode.react';
+import { sendTelegramTest, sendTelegramDailyAlert, sendTelegramBackup } from '../utils/telegram';
 
 export default function Settings() {
   const { settings, updateSettings, resetToSampleData, invoices, products, restoreFromBackup } = useStore();
@@ -22,16 +23,11 @@ export default function Settings() {
     setIsTestingTelegram(true);
     setTelegramTestResult(null);
     try {
-      const res = await fetch('/api/telegram/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          botToken: settings.telegramBotToken,
-          chatId: settings.telegramChatId,
-          messageThreadId: settings.telegramDailyAlertTopicId || settings.telegramBackupTopicId,
-        }),
+      const data = await sendTelegramTest({
+        botToken: settings.telegramBotToken,
+        chatId: settings.telegramChatId,
+        messageThreadId: settings.telegramDailyAlertTopicId || settings.telegramBackupTopicId,
       });
-      const data = await res.json();
       if (data.success) {
         setTelegramTestResult({ success: true, message: '🟢 តភ្ជាប់ Telegram Bot ជោគជ័យ! (Test message sent successfully)' });
       } else {
@@ -62,22 +58,17 @@ export default function Settings() {
         });
       });
 
-      const res = await fetch('/api/telegram/daily-alert', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          botToken: settings.telegramBotToken,
-          chatId: settings.telegramChatId,
-          messageThreadId: settings.telegramDailyAlertTopicId || settings.telegramBackupTopicId,
-          summary: {
-            date: todayStr,
-            totalInvoices,
-            totalTonnage,
-            totalRevenue,
-          },
-        }),
+      const data = await sendTelegramDailyAlert({
+        botToken: settings.telegramBotToken,
+        chatId: settings.telegramChatId,
+        messageThreadId: settings.telegramDailyAlertTopicId || settings.telegramBackupTopicId,
+        summary: {
+          date: todayStr,
+          totalInvoices,
+          totalTonnage,
+          totalRevenue,
+        },
       });
-      const data = await res.json();
       if (data.success) {
         setDailyAlertTestResult({ success: true, message: '🟢 បានផ្ញើសារសង្ខេបប្រចាំថ្ងៃទៅ Telegram ជោគជ័យ!' });
       } else {
@@ -104,18 +95,13 @@ export default function Settings() {
       const todayStr = new Date().toISOString().split('T')[0];
       const backupFileName = `cassava-depot-backup-${todayStr}.json`;
 
-      const res = await fetch('/api/telegram/backup-data', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          botToken: settings.telegramBotToken,
-          chatId: settings.telegramChatId,
-          messageThreadId: settings.telegramBackupTopicId,
-          backupData,
-          backupFileName,
-        }),
+      const data = await sendTelegramBackup({
+        botToken: settings.telegramBotToken,
+        chatId: settings.telegramChatId,
+        messageThreadId: settings.telegramBackupTopicId,
+        backupData,
+        backupFileName,
       });
-      const data = await res.json();
       if (data.success) {
         setBackupTestResult({ success: true, message: '🟢 បានបម្រុងទុកនិងផ្ញើឯកសារ JSON ទៅ Telegram ជោគជ័យ!' });
       } else {

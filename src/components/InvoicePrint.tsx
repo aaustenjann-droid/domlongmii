@@ -21,6 +21,7 @@ import { numberToKhmerWords, numberToEnglishWords } from '../utils/khmerCurrency
 import { QRCodeSVG } from 'qrcode.react';
 import { jsPDF } from 'jspdf';
 import { SingleWholesaleProContent } from './ProInvoicePrint';
+import { sendTelegramInvoice } from '../utils/telegram';
 
 export type InvoiceVisualStyle = 'slip' | 'pro';
 
@@ -189,7 +190,10 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
 
   const handleSendToTelegram = async () => {
     if (!settings.telegramBotToken || !settings.telegramChatId) {
-      alert('សូមកំណត់ Telegram Bot Token និង Chat ID នៅក្នុងការកំណត់ (Settings) ជាមុនសិន!');
+      setTelegramStatusMessage({
+        success: false,
+        message: '⚠️ សូមកំណត់ Telegram Bot Token និង Chat ID នៅក្នុងការកំណត់ (Settings) ជាមុនសិន!',
+      });
       return;
     }
     if (!printableAreaRef.current) return;
@@ -203,32 +207,32 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
       const { imageBase64, pdf } = captured;
       const pdfBase64 = pdf.output('datauristring');
 
-      const res = await fetch('/api/telegram/send-invoice', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          botToken: settings.telegramBotToken,
-          chatId: settings.telegramChatId,
-          messageThreadId: settings.telegramInvoiceTopicId || settings.telegramBackupTopicId,
-          invoiceNumber: invoice.invoiceNumber,
-          customerName: invoice.customerName,
-          totalAmount: invoice.totalAmount,
-          currency: invoice.currency,
-          imageBase64,
-          pdfBase64,
-        }),
+      const data = await sendTelegramInvoice({
+        botToken: settings.telegramBotToken,
+        chatId: settings.telegramChatId,
+        messageThreadId: settings.telegramInvoiceTopicId || settings.telegramBackupTopicId,
+        invoiceNumber: invoice.invoiceNumber,
+        customerName: invoice.customerName,
+        totalAmount: invoice.totalAmount,
+        currency: invoice.currency,
+        imageBase64,
+        pdfBase64,
       });
 
-      const data = await res.json();
       if (data.success) {
         setTelegramStatusMessage({ success: true, message: '🟢 បានផ្ញើវិក្កយបត្រនិងឯកសារ PDF ទៅ Telegram ជោគជ័យ!' });
         setTimeout(() => setTelegramStatusMessage(null), 5000);
       } else {
-        alert(`បរាជ័យក្នុងការផ្ញើទៅ Telegram: ${data.error || 'Unknown error'}`);
+        setTelegramStatusMessage({
+          success: false,
+          message: `🔴 បរាជ័យក្នុងការផ្ញើទៅ Telegram: ${data.error || 'Unknown error'}`,
+        });
       }
     } catch (err: any) {
-      console.error('Send to Telegram error:', err);
-      alert(`កំហុសបណ្តាញ: ${err.message || 'Network error'}`);
+      setTelegramStatusMessage({
+        success: false,
+        message: `🔴 កំហុសបណ្តាញ: ${err.message || 'Network error'}`,
+      });
     } finally {
       setIsSendingTelegram(false);
     }
@@ -445,12 +449,22 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
       </div>
 
       {telegramStatusMessage && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 shadow-xs">
+        <div
+          className={`p-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 shadow-xs border ${
+            telegramStatusMessage.success
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
           <span>{telegramStatusMessage.message}</span>
           <button
             type="button"
             onClick={() => setTelegramStatusMessage(null)}
-            className="text-emerald-700 hover:text-emerald-900 font-bold text-xs cursor-pointer px-2 py-0.5 bg-emerald-100 rounded-lg"
+            className={`font-bold text-xs cursor-pointer px-2 py-0.5 rounded-lg ${
+              telegramStatusMessage.success
+                ? 'text-emerald-700 hover:text-emerald-900 bg-emerald-100'
+                : 'text-rose-700 hover:text-rose-900 bg-rose-100'
+            }`}
           >
             បិទ
           </button>

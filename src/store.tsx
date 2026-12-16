@@ -23,6 +23,11 @@ import {
   signInWithGoogle,
   signOutUser,
 } from './firebase';
+import {
+  isValidTelegramBotToken,
+  sendTelegramBackup,
+  sendTelegramDailyAlert,
+} from './utils/telegram';
 
 const PRODUCTS_KEY = 'cassava_products';
 const INVOICES_KEY = 'cassava_invoices';
@@ -604,7 +609,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // Automated Daily Alert Scheduler
   useEffect(() => {
-    if (!settings.telegramBotToken || !settings.telegramChatId || !settings.dailyAlertEnabled) {
+    if (
+      !isValidTelegramBotToken(settings.telegramBotToken) ||
+      !settings.telegramChatId?.trim() ||
+      !settings.dailyAlertEnabled
+    ) {
       return;
     }
 
@@ -634,27 +643,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               });
             });
 
-            const res = await fetch('/api/telegram/daily-alert', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                botToken: settings.telegramBotToken,
-                chatId: settings.telegramChatId,
-                messageThreadId: settings.telegramDailyAlertTopicId || settings.telegramBackupTopicId,
-                summary: {
-                  date: todayStr,
-                  totalInvoices,
-                  totalTonnage,
-                  totalRevenue,
-                },
-              }),
+            const data = await sendTelegramDailyAlert({
+              botToken: settings.telegramBotToken,
+              chatId: settings.telegramChatId,
+              messageThreadId: settings.telegramDailyAlertTopicId || settings.telegramBackupTopicId,
+              summary: {
+                date: todayStr,
+                totalInvoices,
+                totalTonnage,
+                totalRevenue,
+              },
             });
-            const data = await res.json();
             if (data.success) {
               safeSetItem(lastSentKey, 'true');
+            } else if (data.error) {
+              console.warn('Automated Daily Alert notice:', data.error);
             }
           } catch (err) {
-            console.error('Automated Daily Alert error:', err);
+            console.warn('Automated Daily Alert notice:', err);
           }
         }
       }
@@ -662,11 +668,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     const interval = setInterval(checkAndSendDailyAlert, 30000);
     return () => clearInterval(interval);
-  }, [settings.telegramBotToken, settings.telegramChatId, settings.dailyAlertEnabled, settings.dailyAlertTime, settings.telegramDailyAlertTopicId, settings.telegramBackupTopicId, invoices]);
+  }, [
+    settings.telegramBotToken,
+    settings.telegramChatId,
+    settings.dailyAlertEnabled,
+    settings.dailyAlertTime,
+    settings.telegramDailyAlertTopicId,
+    settings.telegramBackupTopicId,
+    invoices,
+  ]);
 
   // Automated Daily Backup Scheduler
   useEffect(() => {
-    if (!settings.telegramBotToken || !settings.telegramChatId) {
+    if (
+      !user ||
+      profileReadyUid !== user.uid ||
+      !isValidTelegramBotToken(settings.telegramBotToken) ||
+      !settings.telegramChatId?.trim()
+    ) {
       return;
     }
 
@@ -686,31 +705,41 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           };
           const backupFileName = `cassava-depot-backup-${todayStr}.json`;
 
-          const res = await fetch('/api/telegram/backup-data', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              botToken: settings.telegramBotToken,
-              chatId: settings.telegramChatId,
-              messageThreadId: settings.telegramBackupTopicId,
-              backupData,
-              backupFileName,
-            }),
+          const data = await sendTelegramBackup({
+            botToken: settings.telegramBotToken,
+            chatId: settings.telegramChatId,
+            messageThreadId: settings.telegramBackupTopicId,
+            backupData,
+            backupFileName,
           });
-          const data = await res.json();
           if (data.success) {
             safeSetItem(lastBackupKey, 'true');
+          } else if (data.error) {
+            console.warn('Automated Daily Backup notice:', data.error);
           }
         } catch (err) {
-          console.error('Automated Daily Backup error:', err);
+          console.warn('Automated Daily Backup notice:', err);
         }
       }
     };
 
-    checkAndRunAutoBackup();
+    // Debounce 5s so typing in Settings does not fire mid-edit
+    const initialTimer = setTimeout(checkAndRunAutoBackup, 5000);
     const interval = setInterval(checkAndRunAutoBackup, 3600000);
-    return () => clearInterval(interval);
-  }, [settings.telegramBotToken, settings.telegramChatId, settings.telegramBackupTopicId, invoices, products, settings]);
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(interval);
+    };
+  }, [
+    user,
+    profileReadyUid,
+    settings.telegramBotToken,
+    settings.telegramChatId,
+    settings.telegramBackupTopicId,
+    invoices,
+    products,
+    settings,
+  ]);
 
   const clearAuthError = () => setAuthError(null);
 
@@ -728,6 +757,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setAuthError('កម្មវិធីរុករកបានបិទផ្ទាំង Popup (Popup blocked). សូមអនុញ្ញាត Popup រួចសាកល្បងម្តងទៀត។');
       } else if (code === 'auth/network-request-failed') {
         setAuthError('មានបញ្ហាការតភ្ជាប់អ៊ីនធឺណិត (Network error). សូមពិនិត្យអ៊ីនធឺណិតរបស់អ្នក។');
+      } else if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setAuthError(
+          `Domain (${host}) មិនទាន់ត្រូវបានអនុញ្ញាតនៅក្នុង Firebase Console ទេ។ សូមបន្ថែម "${host}" ទៅក្នុង Firebase Authentication → Settings → Authorized domains។`
+        );
       } else {
         setAuthError(err?.message || 'Google sign-in failed. Please try again.');
       }
