@@ -31,7 +31,7 @@ export const defaultSettings: AppSettings = {
   bankAccountNumber: '001 888 999',
   showStamp: true,
   stampText: 'Paid.',
-  invoiceTemplate: 'clean',
+  invoiceTemplate: 'pro',
   tableStyle: 'modern-inline',
   invoiceLanguage: 'both',
   telegramBotToken: '',

@@ -130,12 +130,27 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
     setTelegramStatusMessage(null);
     try {
       const html2canvas = (await import('html2canvas-pro')).default;
-      const canvas = await html2canvas(printableAreaRef.current, {
+      const el = printableAreaRef.current;
+      const prevTransform = el.style.transform;
+      const prevTransformOrigin = el.style.transformOrigin;
+      const prevMargin = el.style.margin;
+
+      el.style.transform = 'none';
+      el.style.transformOrigin = 'initial';
+      el.style.margin = '0 auto';
+
+      const canvas = await html2canvas(el, {
         scale: 2,
         useCORS: true,
         logging: false,
         backgroundColor: '#ffffff',
+        windowWidth: 800,
       });
+
+      el.style.transform = prevTransform;
+      el.style.transformOrigin = prevTransformOrigin;
+      el.style.margin = prevMargin;
+
       const imageBase64 = canvas.toDataURL('image/png');
 
       const res = await fetch('/api/telegram/send-invoice', {
@@ -276,21 +291,7 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
       <div className="print:hidden space-y-3 mb-6">
         {/* Navigation & Two Styles Bar: Responsive on mobile & tablet */}
         <div className="flex flex-col gap-3 bg-white p-3 sm:p-3.5 rounded-xl shadow-sm border border-gray-100">
-          {/* Mobile/Tablet Screen Fit Toggle & Scroll Hint (Moved to Top) */}
-          {activeStyle === 'clean' && availableWidth < 760 && (
-            <div className="flex items-center justify-between w-full pb-2.5 text-xs text-slate-600 border-b border-gray-100 px-1">
-              <span className="font-khmer font-medium">
-                {zoomMode === 'fit' ? '📱 ពង្រីកសមនឹងអេក្រង់ (Auto-fit to screen)' : '↔ រមូរឆ្វេង-ស្តាំ (100% Full size)'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setZoomMode(zoomMode === 'fit' ? 'full' : 'fit')}
-                className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-md border border-slate-300 shadow-2xs transition-all cursor-pointer"
-              >
-                {zoomMode === 'fit' ? 'ទំហំពិត 100% (Full)' : 'សមនឹងអេក្រង់ (Fit)'}
-              </button>
-            </div>
-          )}
+
 
           {/* Row 1: Back, Edit, Delete */}
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -356,47 +357,6 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
               </button>
             </div>
 
-            {/* Zoom Timeline / Scale Slider */}
-            <div className="flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs">
-              <span className="font-semibold text-slate-600 hidden sm:inline">Zoom:</span>
-              <button
-                type="button"
-                onClick={() => setZoomLevel((prev) => Math.max(0.5, Number((prev - 0.1).toFixed(2))))}
-                className="w-5 h-5 bg-white hover:bg-slate-200 rounded font-bold text-slate-800 flex items-center justify-center border border-slate-300 shadow-2xs cursor-pointer text-[10px]"
-                title="Zoom Out (-)"
-              >
-                -
-              </button>
-              <input
-                type="range"
-                min="0.5"
-                max="1.5"
-                step="0.05"
-                value={zoomLevel}
-                onChange={(e) => setZoomLevel(Number(e.target.value))}
-                className="w-20 sm:w-28 accent-blue-600 cursor-pointer"
-              />
-              <button
-                type="button"
-                onClick={() => setZoomLevel((prev) => Math.min(1.5, Number((prev + 0.1).toFixed(2))))}
-                className="w-5 h-5 bg-white hover:bg-slate-200 rounded font-bold text-slate-800 flex items-center justify-center border border-slate-300 shadow-2xs cursor-pointer text-[10px]"
-                title="Zoom In (+)"
-              >
-                +
-              </button>
-              <span className="font-mono font-bold text-blue-600 w-9 text-right text-[11px]">
-                {Math.round(zoomLevel * 100)}%
-              </span>
-              {zoomLevel !== 1 && (
-                <button
-                  type="button"
-                  onClick={() => setZoomLevel(1)}
-                  className="text-[10px] text-slate-500 hover:text-blue-600 underline cursor-pointer"
-                >
-                  Reset
-                </button>
-              )}
-            </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {/* Language Switch */}
@@ -436,7 +396,7 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
                   type="button"
                   onClick={handlePrint}
                   disabled={isPrinting}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white font-bold rounded-lg hover:bg-slate-800 active:scale-95 transition-all shadow-sm cursor-pointer text-xs sm:text-sm disabled:opacity-75"
+                  className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-900 text-white font-bold rounded-xl hover:bg-slate-800 active:scale-95 transition-all shadow-sm cursor-pointer text-xs sm:text-sm disabled:opacity-75 whitespace-nowrap"
                   title="បោះពុម្ពវិក្កយបត្រ (Print Invoice)"
                 >
                   <Printer className={`w-4 h-4 text-emerald-400 ${isPrinting ? 'animate-pulse' : ''}`} />
@@ -446,7 +406,7 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
                   type="button"
                   onClick={handlePrint}
                   disabled={isPrinting}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 text-white font-bold rounded-lg hover:bg-emerald-800 active:scale-95 transition-all shadow-sm cursor-pointer text-xs sm:text-sm disabled:opacity-75"
+                  className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-emerald-700 text-white font-bold rounded-xl hover:bg-emerald-800 active:scale-95 transition-all shadow-sm cursor-pointer text-xs sm:text-sm disabled:opacity-75 whitespace-nowrap"
                   title="ទាញយកជា PDF (Download PDF)"
                 >
                   <Download className={`w-4 h-4 text-white ${isPrinting ? 'animate-pulse' : ''}`} />
@@ -456,7 +416,7 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
                   type="button"
                   onClick={handleSendToTelegram}
                   disabled={isSendingTelegram}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-sky-600 text-white font-bold rounded-lg hover:bg-sky-700 active:scale-95 transition-all shadow-sm cursor-pointer text-xs sm:text-sm disabled:opacity-75"
+                  className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-sky-600 text-white font-bold rounded-xl hover:bg-sky-700 active:scale-95 transition-all shadow-sm cursor-pointer text-xs sm:text-sm disabled:opacity-75 whitespace-nowrap"
                   title="ផ្ញើវិក្កយបត្រទៅ Telegram Bot (Send to Telegram)"
                 >
                   <Send className={`w-4 h-4 text-white ${isSendingTelegram ? 'animate-bounce' : ''}`} />
@@ -522,6 +482,23 @@ export default function InvoicePrint({ id, onBack, onEdit }: InvoicePrintProps) 
             >
           {activeStyle === 'slip' ? (
             <CompactScaleSlipTemplate
+              invoice={invoice}
+              settings={settings}
+              formatCurrency={formatCurrency}
+              equivalentAmount={equivalentAmount}
+              amountInWords={amountInWords}
+              unitLabelKh={unitLabelKh}
+              unitLabelEn={unitLabelEn}
+              showCustomerInfo={showCustomerInfo}
+              showStamp={showStamp}
+              showQr={showQr}
+              showWeighbridge={showWeighbridge}
+              showSignatures={showSignatures}
+              qrPaymentPayload={qrPaymentPayload}
+              language={printLanguage}
+            />
+          ) : activeStyle === 'clean' ? (
+            <CleanInvoiceTemplate
               invoice={invoice}
               settings={settings}
               formatCurrency={formatCurrency}
@@ -1033,7 +1010,7 @@ function CompactScaleSlipTemplate(props: CommonTemplateProps) {
   return (
     <div className="w-full max-w-[130mm] mx-auto p-6 text-slate-900 bg-white font-mono text-xs print:p-2 print:w-full print:max-w-full">
       <div className="text-center pb-3 border-b-2 border-dashed border-slate-300">
-        <h2 className="font-moul text-base text-slate-950">{companyNameKh}</h2>
+        <h2 className="font-kontomruy text-base text-slate-950">{companyNameKh}</h2>
         <p className="text-[11px] text-slate-600">{companyNameEn}</p>
         <p className="text-[10px] text-slate-400 mt-0.5">
           {settings.companyPhone && `Tel: ${settings.companyPhone}`}

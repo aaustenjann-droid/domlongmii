@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
-import { Printer, ArrowLeft, Edit, Trash2, Download } from 'lucide-react';
+import { Printer, ArrowLeft, Edit, Trash2, Download, Droplets, Zap } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 
 interface ProInvoicePrintProps {
@@ -13,16 +13,26 @@ interface ProInvoicePrintProps {
 
 export default function ProInvoicePrint({ invoice, settings, onBack, onEdit, onDelete }: ProInvoicePrintProps) {
   const [layoutFormat, setLayoutFormat] = useState<'single' | 'two-per-page'>('single');
+  const [paperSize, setPaperSize] = useState<'A4' | 'A5' | '80mm' | 'Letter' | '2-per-page'>('A4');
+  const [paperHeight, setPaperHeight] = useState<number>(297);
   const printableAreaRef = useRef<HTMLDivElement>(null);
   const [isPrinting, setIsPrinting] = useState(false);
   const [isDownloadingPng, setIsDownloadingPng] = useState(false);
+
+  const getPageSizeCSS = () => {
+    if (paperSize === '2-per-page' || layoutFormat === 'two-per-page') return 'A4 landscape';
+    if (paperSize === 'A5') return 'A5 portrait';
+    if (paperSize === '80mm') return '80mm auto';
+    if (paperSize === 'Letter') return 'letter portrait';
+    return 'A4 portrait';
+  };
 
   const reactToPrintFn = useReactToPrint({
     contentRef: printableAreaRef,
     documentTitle: invoice ? `${invoice.invoiceNumber}-Invoice` : 'Invoice',
     pageStyle: `
       @page {
-        size: A4 portrait;
+        size: ${getPageSizeCSS()};
         margin: 0;
       }
       @media print {
@@ -37,11 +47,12 @@ export default function ProInvoicePrint({ invoice, settings, onBack, onEdit, onD
           overflow: hidden !important;
         }
         .print-container {
-          width: 210mm !important;
-          height: 297mm !important;
-          max-height: 297mm !important;
+          width: ${layoutFormat === 'two-per-page' || paperSize === '2-per-page' ? '297mm' : '210mm'} !important;
+          height: ${layoutFormat === 'two-per-page' || paperSize === '2-per-page' ? '210mm' : `${paperHeight}mm`} !important;
+          min-height: ${layoutFormat === 'two-per-page' || paperSize === '2-per-page' ? '210mm' : `${paperHeight}mm`} !important;
           margin: 0 !important;
-          padding: 16mm 18mm 14mm 18mm !important;
+          padding: ${layoutFormat === 'two-per-page' || paperSize === '2-per-page' ? '8mm 12mm' : '36px'} !important;
+          box-sizing: border-box !important;
           box-shadow: none !important;
           border: none !important;
           page-break-after: avoid !important;
@@ -91,10 +102,11 @@ export default function ProInvoicePrint({ invoice, settings, onBack, onEdit, onD
   };
 
   const formatCurrency = (amount: number, curr: 'KHR' | 'USD' = invoice.currency) => {
+    const num = Number(amount) || 0;
     if (curr === 'USD') {
-      return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount || 0);
+      return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(num);
     }
-    return new Intl.NumberFormat('km-KH', { maximumFractionDigits: 0 }).format(amount || 0) + ' ៛';
+    return new Intl.NumberFormat('km-KH', { maximumFractionDigits: 0 }).format(num) + ' ៛';
   };
 
   const formatDateDDMMYYYY = (dateStr: string) => {
@@ -110,20 +122,18 @@ export default function ProInvoicePrint({ invoice, settings, onBack, onEdit, onD
     return dateStr;
   };
 
-  const wb = invoice.weighbridge;
-  const subtotal = invoice.totalAmount || 0;
-  const deposit = invoice.depositAmount || 0;
-  const remaining = invoice.remainingAmount ?? (subtotal - deposit);
-  const finalAmount = remaining > 0 ? remaining : subtotal;
+  const calcSubtotal = Number(invoice.totalAmount) || invoice.items?.reduce((sum: number, i: any) => sum + (Number(i.total) || (Number(i.quantity) * Number(i.unitPrice)) || 0), 0) || 0;
+  const calcDeposit = Number(invoice.depositAmount) || 0;
+  const calcRemaining = invoice.remainingAmount !== undefined ? Number(invoice.remainingAmount) : (calcSubtotal - calcDeposit);
+  const finalAmount = !isNaN(calcRemaining) && calcRemaining > 0 ? calcRemaining : calcSubtotal;
 
-  const exchangeRate = invoice.exchangeRate || settings.exchangeRate || 4100;
-  const usdEquivalent = finalAmount / exchangeRate;
-
-  const qrPayload = `KHQR:${settings.bankName || 'ABA'}|ACC:${settings.bankAccountNumber || '001888999'}|AMT:${finalAmount}|CUR:${invoice.currency}|INV:${invoice.invoiceNumber}`;
+  const qrPayload = `KHQR:${settings.bankName || 'ABA'}|ACC:${settings.bankAccountNumber || '001888999'}|AMT:${finalAmount || calcSubtotal}|CUR:${invoice.currency}|INV:${invoice.invoiceNumber}`;
   const bankDisplayName = settings.bankAccountName || settings.bankName || settings.companyNameEnglish || 'CHEY MAB DEPOT';
 
+  const isTwoPerPage = layoutFormat === 'two-per-page' || paperSize === '2-per-page';
+
   return (
-    <div className="max-w-5xl mx-auto pb-12 font-khmer text-slate-900">
+    <div className="max-w-6xl mx-auto pb-12 font-khmer text-slate-900" style={{ fontFamily: '"Battambang", "Khmer OS Battambang", system-ui, sans-serif' }}>
       {/* Top Action Toolbar - Hidden when Printing */}
       <div className="print:hidden flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm mb-6">
         <div className="flex items-center gap-2">
@@ -157,7 +167,48 @@ export default function ProInvoicePrint({ invoice, settings, onBack, onEdit, onD
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Paper Height Extension Control */}
+          {!isTwoPerPage && (
+            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
+              <span className="text-slate-500 px-2 font-bold">កម្ពស់ក្រដាស:</span>
+              {[297, 330, 360, 400].map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  onClick={() => setPaperHeight(h)}
+                  className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+                    paperHeight === h ? 'bg-black text-white shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {h}mm
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Layout Format Switcher */}
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <button
+              type="button"
+              onClick={() => { setLayoutFormat('single'); setPaperSize('A4'); }}
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                !isTwoPerPage ? 'bg-black text-white shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              📄 ១ ក្នុង ១ (Single A4)
+            </button>
+            <button
+              type="button"
+              onClick={() => { setLayoutFormat('two-per-page'); setPaperSize('2-per-page'); }}
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                isTwoPerPage ? 'bg-black text-white shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              📑 ២ ក្នុង ១ (Side-by-Side)
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={handlePrint}
@@ -165,7 +216,7 @@ export default function ProInvoicePrint({ invoice, settings, onBack, onEdit, onD
             className="flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl shadow-xs text-xs cursor-pointer"
           >
             <Printer className="w-4 h-4 text-emerald-400" />
-            <span>បោះពុម្ព / ទាញយក PDF</span>
+            <span>បោះពុម្ព / PDF</span>
           </button>
           <button
             type="button"
@@ -174,35 +225,64 @@ export default function ProInvoicePrint({ invoice, settings, onBack, onEdit, onD
             className="flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl shadow-xs text-xs cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            <span>{isDownloadingPng ? 'កំពុងបង្កើត PNG...' : 'ទាញយក PNG'}</span>
+            <span>{isDownloadingPng ? 'PNG...' : 'PNG'}</span>
           </button>
         </div>
       </div>
 
-      {/* Printable Sheet Wrapper with horizontal scroll for mobile */}
+      {/* Printable Sheet Wrapper with horizontal scroll */}
       <div className="flex justify-center bg-slate-200 p-4 rounded-2xl overflow-x-auto w-full">
         <div className="w-full flex justify-center">
           <div
             ref={printableAreaRef}
             id="printable-area"
-            className="print-container bg-white text-slate-900 shadow-2xl border border-slate-300 w-[210mm] min-h-[297mm] max-h-[297mm] p-[16mm_18mm_14mm_18mm] flex flex-col justify-between box-border overflow-hidden relative"
-            style={{ fontFamily: '"Noto Sans Khmer", "Inter", sans-serif', lineHeight: 1.6 }}
+            className={`print-container bg-white text-black shadow-2xl border border-slate-300 overflow-hidden relative ${
+              isTwoPerPage
+                ? 'flex flex-row items-stretch justify-between'
+                : 'flex flex-col justify-between bg-white text-black box-border'
+            }`}
+            style={
+              isTwoPerPage
+                ? { width: '297mm', height: '210mm', padding: '8mm 12mm', gap: '12mm', boxSizing: 'border-box', display: 'flex', flexDirection: 'row' }
+                : { width: '210mm', minHeight: `${paperHeight}mm`, height: `${paperHeight}mm`, padding: '36px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }
+            }
           >
-            <SingleWholesaleProContent
-              invoice={invoice}
-              settings={settings}
-              formatCurrency={formatCurrency}
-              formatDateDDMMYYYY={formatDateDDMMYYYY}
-              wb={wb}
-              subtotal={subtotal}
-              deposit={deposit}
-              remaining={remaining}
-              finalAmount={finalAmount}
-              usdEquivalent={usdEquivalent}
-              exchangeRate={exchangeRate}
-              qrPayload={qrPayload}
-              bankDisplayName={bankDisplayName}
-            />
+            {isTwoPerPage ? (
+              <>
+                <div className="flex-1 flex flex-col justify-between h-full bg-white text-black box-border">
+                  <CompactInvoiceItem
+                    invoice={invoice}
+                    formatCurrency={formatCurrency}
+                    formatDateDDMMYYYY={formatDateDDMMYYYY}
+                    finalAmount={finalAmount}
+                    qrPayload={qrPayload}
+                    bankDisplayName={bankDisplayName}
+                    isSingle={false}
+                  />
+                </div>
+                <div className="flex-1 flex flex-col justify-between h-full bg-white text-black box-border">
+                  <CompactInvoiceItem
+                    invoice={invoice}
+                    formatCurrency={formatCurrency}
+                    formatDateDDMMYYYY={formatDateDDMMYYYY}
+                    finalAmount={finalAmount}
+                    qrPayload={qrPayload}
+                    bankDisplayName={bankDisplayName}
+                    isSingle={false}
+                  />
+                </div>
+              </>
+            ) : (
+              <CompactInvoiceItem
+                invoice={invoice}
+                formatCurrency={formatCurrency}
+                formatDateDDMMYYYY={formatDateDDMMYYYY}
+                finalAmount={finalAmount}
+                qrPayload={qrPayload}
+                bankDisplayName={bankDisplayName}
+                isSingle={true}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -210,49 +290,32 @@ export default function ProInvoicePrint({ invoice, settings, onBack, onEdit, onD
   );
 }
 
-interface WholesaleProContentProps {
+// ============================================================================
+// EXACT USER SPECIFICATION INVOICE COMPONENT WITH SEPARATE ROWS FOR WEIGHBRIDGE
+// ============================================================================
+interface CompactInvoiceItemProps {
   invoice: any;
-  settings: any;
   formatCurrency: (n: number, curr?: 'KHR' | 'USD') => string;
   formatDateDDMMYYYY?: (d: string) => string;
-  wb: any;
-  subtotal?: number;
-  deposit?: number;
-  remaining?: number;
   finalAmount?: number;
-  usdEquivalent?: number;
-  exchangeRate?: number;
   qrPayload: string;
   bankDisplayName: string;
-  isCompact?: boolean;
+  isSingle: boolean;
 }
 
-export function SingleWholesaleProContent({
+export function CompactInvoiceItem({
   invoice,
-  settings,
   formatCurrency,
   formatDateDDMMYYYY,
-  wb,
-  subtotal,
-  deposit,
-  remaining,
   finalAmount: propFinalAmount,
-  usdEquivalent: propUsdEquivalent,
-  exchangeRate: propExchangeRate,
   qrPayload,
   bankDisplayName,
-  isCompact = false,
-}: WholesaleProContentProps) {
-  const unitLabelStr = unitLabel(invoice.unit);
-
-  const sub = subtotal ?? invoice.totalAmount ?? 0;
-  const dep = deposit ?? invoice.depositAmount ?? 0;
-  const rem = remaining ?? invoice.remainingAmount ?? (sub - dep);
-  const finalAmount = propFinalAmount ?? (rem > 0 ? rem : sub);
-  const exchangeRate = propExchangeRate ?? invoice.exchangeRate ?? settings.exchangeRate ?? 4100;
-  const usdEquivalent = propUsdEquivalent ?? (finalAmount / exchangeRate);
-
-  const formatDate = formatDateDDMMYYYY ?? ((dateStr: string) => {
+  isSingle,
+}: CompactInvoiceItemProps) {
+  const roomNumber = invoice.truckPlateNumber || invoice.customerAddress || 'សៀមរាប 3B-2680';
+  const tenantName = invoice.customerName || 'អតិថិជនទូទៅ (Customer)';
+  
+  const formatDate = formatDateDDMMYYYY || ((dateStr: string) => {
     try {
       const d = new Date(dateStr);
       if (!isNaN(d.getTime())) {
@@ -265,146 +328,227 @@ export function SingleWholesaleProContent({
     return dateStr;
   });
 
+  const dateStr = formatDate(invoice.date);
+  const invoiceId = invoice.invoiceNumber || `INV-${invoice.id?.slice(0, 6).toUpperCase()}`;
+
+  const sub = Number(invoice.totalAmount) || invoice.items?.reduce((sum: number, i: any) => sum + (Number(i.total) || (Number(i.quantity) * Number(i.unitPrice)) || 0), 0) || 0;
+  const dep = Number(invoice.depositAmount) || 0;
+  const rem = invoice.remainingAmount !== undefined ? Number(invoice.remainingAmount) : (sub - dep);
+  const resolvedFinalAmount = Number(propFinalAmount) || (!isNaN(rem) && rem > 0 ? rem : sub);
+
+  const wb = invoice.weighbridge;
+  const unitLabelStr = invoice.unit === 'ton' ? 'តោន' : 'គីឡូក្រាម';
+
+  const items = invoice.items && invoice.items.length > 0 ? invoice.items.map((i: any) => {
+    let cleanedName = i.productName || '';
+    cleanedName = cleanedName.replace(/\s*\([^)]*\)/g, '').trim();
+    return {
+      ...i,
+      productName: cleanedName,
+    };
+  }) : [
+    { productName: 'ដំណាំស្រូវស្រស់', quantityText: `1,593 ${unitLabelStr}`, unitPrice: 320, total: 509760 },
+    { productName: 'ថ្លៃសេវាលើកដាក់ & ថ្លឹងទម្ងន់', quantityText: `1 ${unitLabelStr}`, unitPrice: 15000, total: 15000 },
+  ];
+
+  // Separate weighbridge calculation lines into individual rows if present in description
+  const expandedRows: any[] = [];
+  items.forEach((item: any) => {
+    if (item.description && typeof item.description === 'string' && (item.description.includes('ទម្ងន់សរុប') || item.description.includes('Gross'))) {
+      const lines = item.description.split('\n');
+      lines.forEach((line: string) => {
+        if (!line.trim()) return;
+        const parts = line.split(':');
+        const label = parts[0] ? parts[0].trim() : line;
+        const val = parts[1] ? parts[1].trim() : '-';
+        expandedRows.push({
+          isWbRow: true,
+          label,
+          val,
+        });
+      });
+    }
+    expandedRows.push({
+      isWbRow: false,
+      ...item,
+    });
+  });
+
+  const qrSize = isSingle ? 240 : 180;
+
   return (
-    <div className={`w-full h-full flex flex-col justify-between font-battambang text-[#000000] ${isCompact ? 'text-[11px]' : 'text-xs sm:text-sm'}`}>
-      <div className="space-y-5">
-        {/* Centered Title */}
-        <div className="text-center pb-3.5 border-b-2 border-black mb-4">
-          <h1 className={`font-bold font-moul tracking-tight text-black whitespace-nowrap ${isCompact ? 'text-lg' : 'text-xl sm:text-2xl'}`}>
+    <div className="flex flex-col justify-between h-full bg-white text-black box-border w-full p-8" style={{ fontFamily: '"Battambang", "Khmer OS Battambang", system-ui, sans-serif' }}>
+      {/* Header & Metadata Section */}
+      <div>
+        <div className="text-center">
+          <h2 className={isSingle ? 'text-3xl font-bold text-center text-black' : 'text-2xl font-bold tracking-tight text-black'}>
             វិក្កយបត្របង់ប្រាក់
-          </h1>
+          </h2>
+          <div className="w-full border-b-2 border-black mt-2 mb-3"></div>
         </div>
 
-        {/* Two-Column Info Block */}
-        <div className="grid grid-cols-2 gap-6 text-[13px] mb-4">
-          <div className="space-y-2">
-            <div className="flex items-baseline gap-2">
-              <span className="font-normal text-slate-700">លេខបន្ទប់:</span>
-              <strong className="font-bold text-black font-inter">
-                {invoice.truckPlateNumber || invoice.customerAddress || 'F4'}
-              </strong>
+        {/* Two-Column Metadata Row */}
+        <div className="flex justify-between text-sm mb-3 leading-normal">
+          <div className="space-y-1.5">
+            <div className="mb-1.5">
+              <span className="font-semibold text-black">លេខឡាន:</span>{' '}
+              <span className="font-bold ml-2 text-black text-base">{roomNumber}</span>
             </div>
-            <div className="flex items-baseline gap-2">
-              <span className="font-normal text-slate-700">ឈ្មោះអ្នកផ្ដល់:</span>
-              <span className="font-bold text-black font-inter">
-                {invoice.customerName || '...........................................'}
-              </span>
+            <div>
+              <span className="font-semibold text-black">ឈ្មោះអតិថិជន:</span>{' '}
+              <span className="text-black">{tenantName}</span>
             </div>
           </div>
 
-          <div className="space-y-2 text-right">
-            <div className="flex items-baseline justify-end gap-2">
-              <span className="font-normal text-slate-700">កាលបរិច្ឆេទ:</span>
-              <span className="font-bold text-black font-inter tabular-nums">
-                {formatDate(invoice.date)}
-              </span>
+          <div className="text-right space-y-1.5">
+            <div className="mb-1.5">
+              <span className="font-semibold text-black">កាលបរិច្ឆេទ:</span>{' '}
+              <span className="text-black">{dateStr}</span>
             </div>
-            <div className="flex items-baseline justify-end gap-2">
-              <span className="font-normal text-slate-700">លេខវិក្កយបត្រ:</span>
-              <strong className="font-bold text-black font-inter tabular-nums">
-                {invoice.invoiceNumber}
-              </strong>
+            <div>
+              <span className="font-semibold text-black">លេខវិក្កយបត្រ:</span>{' '}
+              <span className="text-black">{invoiceId}</span>
             </div>
           </div>
         </div>
 
-        {/* Table Structure */}
-        <table className="w-full border-collapse border-t-[1.5px] border-b-[1.5px] border-black text-[13px] break-inside-avoid">
+        {/* Invoice Table */}
+        <table className={isSingle ? 'w-full border-collapse text-xl mb-6' : 'w-full border-collapse text-sm mb-3'} style={{ border: 'none' }}>
           <thead>
-            <tr className="border-b-[1.5px] border-black bg-gray-50 font-bold">
-              <th className="py-3 px-2.5 text-left w-[45%] font-bold">បរិយាយ</th>
-              <th className="py-3 px-2.5 text-center w-[20%] font-bold">បរិមាណ</th>
-              <th className="py-3 px-2.5 text-right w-[15%] font-bold">តម្លៃឯកតា</th>
-              <th className="py-3 px-2.5 text-right w-[20%] font-bold">សរុប</th>
+            <tr style={{ borderTop: '2px solid #000000', borderBottom: '2px solid #000000', backgroundColor: '#ffffff' }}>
+              <th className="py-2.5 px-3 font-bold text-black text-left" style={{ borderRight: '1px solid #000000' }}>បរិយាយ</th>
+              <th className="py-2.5 px-3 font-bold text-black text-center" style={{ borderRight: '1px solid #000000' }}>បរិមាណ</th>
+              <th className="py-2.5 px-3 font-bold text-black text-right" style={{ borderRight: '1px solid #000000' }}>តម្លៃឯកតា</th>
+              <th className="py-2.5 px-3 font-bold text-black text-right">សរុប</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#ddd] font-normal">
-            {wb && (
+          <tbody style={{ borderBottom: '2px solid #000000' }}>
+            {wb && !expandedRows.some(r => r.isWbRow) && (
               <>
-                <tr>
-                  <td className="py-3 px-2.5 font-bold">ទម្ងន់សរុប</td>
-                  <td className="py-3 px-2.5 text-center font-inter tabular-nums">{wb.grossWeight?.toLocaleString()} {unitLabelStr}</td>
-                  <td className="py-3 px-2.5 text-right font-inter tabular-nums">-</td>
-                  <td className="py-3 px-2.5 text-right font-inter tabular-nums">-</td>
+                <tr style={{ borderBottom: '1px solid #000000' }}>
+                  <td className="py-3 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>ទម្ងន់សរុប (Gross)</td>
+                  <td className="py-3 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>{wb.grossWeight?.toLocaleString()} {unitLabelStr}</td>
+                  <td className="py-3 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
+                  <td className="py-3 px-3 text-black text-right font-bold">-</td>
                 </tr>
-                <tr>
-                  <td className="py-3 px-2.5 font-bold">ទម្ងន់ឡានទទេ</td>
-                  <td className="py-3 px-2.5 text-center font-inter tabular-nums">-{wb.tareWeight?.toLocaleString()} {unitLabelStr}</td>
-                  <td className="py-3 px-2.5 text-right font-inter tabular-nums">-</td>
-                  <td className="py-3 px-2.5 text-right font-inter tabular-nums">-</td>
+                <tr style={{ borderBottom: '1px solid #000000' }}>
+                  <td className="py-3 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>ឡានទទេ (Tare)</td>
+                  <td className="py-3 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>-{wb.tareWeight?.toLocaleString()} {unitLabelStr}</td>
+                  <td className="py-3 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
+                  <td className="py-3 px-3 text-black text-right font-bold">-</td>
                 </tr>
-                <tr className="bg-gray-50/50">
-                  <td className="py-3 px-2.5 font-bold">ទម្ងន់សុទ្ធ</td>
-                  <td className="py-3 px-2.5 text-center font-inter tabular-nums">{wb.netWeight?.toLocaleString()} {unitLabelStr}</td>
-                  <td className="py-3 px-2.5 text-right font-inter tabular-nums">-</td>
-                  <td className="py-3 px-2.5 text-right font-inter tabular-nums">-</td>
+                <tr style={{ borderBottom: '1px solid #000000' }}>
+                  <td className="py-3 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>ទម្ងន់សុទ្ធ (Net)</td>
+                  <td className="py-3 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>{wb.netWeight?.toLocaleString()} {unitLabelStr}</td>
+                  <td className="py-3 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
+                  <td className="py-3 px-3 text-black text-right font-bold">-</td>
                 </tr>
-                <tr>
-                  <td className="py-3 px-2.5 font-bold">មេគុណកាត់កងសំណើម</td>
-                  <td className="py-3 px-2.5 text-center font-inter tabular-nums">× {wb.deductionFactor || 0.9}</td>
-                  <td className="py-3 px-2.5 text-right font-inter tabular-nums">-</td>
-                  <td className="py-3 px-2.5 text-right font-inter tabular-nums">-</td>
+                <tr style={{ borderBottom: '1px solid #000000' }}>
+                  <td className="py-3 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>មេគុណកាត់កង (Factor)</td>
+                  <td className="py-3 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>× {wb.deductionFactor || 0.9}</td>
+                  <td className="py-3 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
+                  <td className="py-3 px-3 text-black text-right font-bold">-</td>
                 </tr>
               </>
             )}
 
-            {invoice.items?.map((item: any, idx: number) => (
-              <tr key={idx} className={idx === 0 && wb ? 'bg-gray-50/50 font-bold' : ''} style={{ breakInside: 'avoid' }}>
-                <td className="py-3.5 px-2.5">
-                  <div className="font-bold">{item.productName}</div>
-                  {item.description && <div className="text-[10px] text-gray-500 font-inter mt-0.5 whitespace-pre-line">{item.description}</div>}
-                </td>
-                <td className="py-3.5 px-2.5 text-center font-inter tabular-nums">
-                  {item.quantity?.toLocaleString()} {unitLabelStr}
-                </td>
-                <td className="py-3.5 px-3.5 text-right font-inter tabular-nums">
-                  {formatCurrency(item.unitPrice)}
-                </td>
-                <td className="py-3.5 px-3.5 text-right font-inter font-bold tabular-nums">
-                  {formatCurrency(item.total)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+            {expandedRows.map((row: any, idx: number) => {
+              if (row.isWbRow) {
+                return (
+                  <tr key={idx} style={{ borderBottom: '1px solid #000000' }}>
+                    <td className="py-3 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>
+                      {row.label}
+                    </td>
+                    <td className="py-3 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>
+                      {row.val}
+                    </td>
+                    <td className="py-3 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>-</td>
+                    <td className="py-3 px-3 text-black text-right font-bold">-</td>
+                  </tr>
+                );
+              }
 
-        {/* Grand Total Block */}
-        <div className="flex justify-end pt-2">
-          <div className="bg-[#f5f5f5] border-l-4 border-black py-2.5 px-4 flex items-center gap-6">
-            <span className="text-[14px] font-bold text-black font-khmer">សរុបទឹកប្រាក់ត្រូវបង់:</span>
-            <div className="text-right">
-              <div className="text-[22px] font-bold font-inter tabular-nums text-black">
-                {formatCurrency(finalAmount)}
-              </div>
-              {invoice.currency === 'KHR' && (
-                <div className="text-[10px] text-gray-500 font-inter tabular-nums">
-                  ≈ ${usdEquivalent.toFixed(2)} USD (អត្រាប្តូរប្រាក់ 1$ = {exchangeRate.toLocaleString()}៛)
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+              const isWater = row.productName?.includes('ទឹក') || row.type === 'water';
+              const isElec = row.productName?.includes('ភ្លើង') || row.type === 'electricity';
+              const subtext = row.oldNew || (row.description && row.description.includes('លេខចាស់') ? row.description : null);
+              const qtyText = row.quantityText || (row.quantity !== undefined ? `${Number(row.quantity).toLocaleString()} ${unitLabelStr}` : '-');
+              const unitPriceFormatted = row.unitPrice && row.unitPrice !== '-' ? formatCurrency(Number(row.unitPrice)) : '-';
+              const itemTotalVal = Number(row.total) || (Number(row.quantity) * Number(row.unitPrice)) || 0;
+              const totalFormatted = formatCurrency(itemTotalVal);
+
+              return (
+                <tr key={idx} style={{ borderBottom: '1px solid #000000' }}>
+                  <td className="py-3 px-3 text-black font-semibold" style={{ borderRight: '1px solid #000000' }}>
+                    {isWater ? (
+                      <div>
+                        <div className="flex items-center gap-1.5 font-bold text-black">
+                          <Droplets size={16} className="text-blue-600 inline shrink-0" />
+                          <span>{row.productName}</span>
+                        </div>
+                        {subtext && <div className="text-xs text-black font-normal mt-0.5">{subtext}</div>}
+                      </div>
+                    ) : isElec ? (
+                      <div>
+                        <div className="flex items-center gap-1.5 font-bold text-black">
+                          <Zap size={16} className="text-amber-600 inline shrink-0" />
+                          <span>{row.productName}</span>
+                        </div>
+                        {subtext && <div className="text-xs text-black font-normal mt-0.5">{subtext}</div>}
+                      </div>
+                    ) : (
+                      <div>
+                        <div>{row.productName}</div>
+                        {row.description && !row.description.includes('ទម្ងន់សរុប') && (
+                          <div className="text-xs text-black font-normal mt-0.5 whitespace-pre-line">{row.description}</div>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-3 px-3 text-black text-center font-medium" style={{ borderRight: '1px solid #000000' }}>
+                    {qtyText}
+                  </td>
+                  <td className="py-3 px-3 text-black text-right font-medium" style={{ borderRight: '1px solid #000000' }}>
+                    {unitPriceFormatted}
+                  </td>
+                  <td className="py-3 px-3 text-black text-right font-bold">
+                    {totalFormatted}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={3} className="py-3 px-3 text-right font-bold text-sm text-black" style={{ borderRight: '1px solid #000000' }}>
+                សរុបទឹកប្រាក់ត្រូវបង់:
+              </td>
+              <td className="py-3 px-3 text-right font-bold text-base text-black">
+                {formatCurrency(resolvedFinalAmount)}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
       </div>
 
-      {/* Footer Section (Pinned to Bottom) */}
-      <div className="pt-4 border-t border-black flex items-start justify-between gap-6 mt-auto">
-        <div className="flex flex-col items-start gap-2">
-          <div className="p-1 bg-white border border-black shadow-2xs">
-            <QRCodeSVG value={qrPayload} size={130} />
+      {/* Bottom Footer: QR Code Position & Alignment */}
+      <div className="mt-auto pt-2 flex items-start gap-6">
+        <div className="inline-flex flex-col items-center shrink-0">
+          <div className="p-0 bg-white border border-black shadow-2xs" style={{ width: 0, minWidth: '100%', aspectRatio: '1 / 1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <QRCodeSVG value={qrPayload} size={qrSize * 2} marginSize={0} style={{ width: '100%', height: '100%' }} />
           </div>
-          <span className="text-[11px] font-bold font-inter text-black">
+          <span className="mt-1.5 text-sm font-bold text-center text-black font-serif whitespace-nowrap">
             Bank Name: {bankDisplayName}
           </span>
         </div>
 
-        <div className="space-y-1 text-[11px]">
-          <p className="font-bold font-khmer underline decoration-1 underline-offset-4 mb-1">របៀបបង់ប្រាក់:</p>
-          <ol className="list-decimal list-inside space-y-0.5 text-slate-800 font-inter tabular-nums">
+        <div className="flex-1 pt-1">
+          <h4 className="font-bold text-sm mb-1.5 underline text-black">របៀបបង់ប្រាក់:</h4>
+          <ol className="list-decimal list-inside space-y-1 text-xs text-black mb-2.5">
             <li>បើកកម្មវិធីធនាគាររបស់អ្នក</li>
             <li>ស្កែន QR Code នេះ</li>
             <li>បញ្ជាក់ការបង់ប្រាក់</li>
           </ol>
-          <p className="text-[10px] text-slate-500 italic font-khmer mt-2">
+          <p className="text-[11px] text-black italic">
             * សូមរក្សាទុកវិក្កយបត្រនេះជាភស្តុតាង
           </p>
         </div>
@@ -413,6 +557,22 @@ export function SingleWholesaleProContent({
   );
 }
 
-function unitLabel(unit: string) {
-  return unit === 'ton' ? 'តោន' : 'គីឡូក្រាម';
+export function SingleWholesaleProContent(props: any) {
+  const invoice = {
+    ...props.invoice,
+    weighbridge: props.invoice?.weighbridge || props.wb,
+  };
+  const formatCurrency = props.formatCurrency || ((n: number) => n + ' ៛');
+  const qrPayload = props.qrPayload || '';
+  const bankDisplayName = props.bankDisplayName || props.settings?.bankName || 'CHEY MAB DEPOT';
+
+  return (
+    <CompactInvoiceItem
+      invoice={invoice}
+      formatCurrency={formatCurrency}
+      qrPayload={qrPayload}
+      bankDisplayName={bankDisplayName}
+      isSingle={true}
+    />
+  );
 }

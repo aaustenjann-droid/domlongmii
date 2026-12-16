@@ -48,8 +48,8 @@ body {
   font-family: 'Kantumruy Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
-.font-moul {
-  font-family: 'Moul', 'Moulpali', cursive, serif;
+.font-moul, .font-kontomruy {
+  font-family: 'Kantumruy Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 .font-battambang {

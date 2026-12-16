@@ -47,7 +47,7 @@ export interface Invoice {
   currency: 'KHR' | 'USD';
   unit: 'ton' | 'kg';
   exchangeRate: number;
-  templateStyle?: 'clean' | 'slip' | string;
+  templateStyle?: 'slip' | 'pro' | string;
   tableStyle?: TableStyle;
   invoiceLanguage?: 'khmer' | 'english' | 'both';
   weighbridge?: WeighbridgeRecord;
@@ -72,7 +72,7 @@ export interface AppSettings {
   bankAccountNumber?: string;
   showStamp?: boolean;
   stampText?: string;
-  invoiceTemplate?: 'clean' | 'slip' | string;
+  invoiceTemplate?: 'slip' | 'pro' | string;
   tableStyle?: TableStyle;
   invoiceLanguage?: 'khmer' | 'english' | 'both';
   telegramBotToken?: string;

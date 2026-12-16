@@ -34,7 +34,7 @@ export default function Layout({ children, currentView, onNavigate }: LayoutProp
             <Scale className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm font-bold font-moul leading-snug text-white truncate" title={settings.companyNameKhmer}>
+            <h1 className="text-sm font-bold font-kontomruy leading-snug text-white truncate" title={settings.companyNameKhmer}>
               {settings.companyNameKhmer || 'ដេប៉ូទិញដំឡូងមី'}
             </h1>
             <p className="text-slate-400 text-[10px] uppercase font-semibold tracking-wider font-mono truncate">
@@ -125,7 +125,7 @@ export default function Layout({ children, currentView, onNavigate }: LayoutProp
             <Scale className="w-4 h-4" />
           </div>
           <div>
-            <h1 className="text-xs font-bold font-moul leading-snug text-slate-900 truncate max-w-[180px]">
+            <h1 className="text-xs font-bold font-kontomruy leading-snug text-slate-900 truncate max-w-[180px]">
               {settings.companyNameKhmer || 'ដេប៉ូទិញដំឡូងមី'}
             </h1>
           </div>

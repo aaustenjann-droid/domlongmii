@@ -522,7 +522,7 @@ export default function Settings() {
               {/* Stamp Preview */}
               <div className="flex justify-center p-4 bg-slate-50 rounded-2xl border border-slate-200">
                 <div className="w-24 h-24 border-[3px] border-rose-600 rounded-full flex flex-col items-center justify-center text-center p-1.5 text-rose-600 rotate-[-8deg] select-none bg-white shadow-sm">
-                  <span className="text-[7px] font-moul leading-none mb-0.5">
+                  <span className="text-[7px] font-kontomruy leading-none mb-0.5">
                     {settings.companyNameKhmer || 'ដេប៉ូ ហេង ហេង'}
                   </span>
                   <span className="text-[10px] font-bold tracking-widest uppercase border-y border-rose-600 py-0.5 my-0.5 w-full">

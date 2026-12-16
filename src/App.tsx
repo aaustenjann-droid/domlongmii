@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useStore } from './store';
 import Layout from './components/Layout';
 import InvoiceList from './components/InvoiceList';
 import InvoiceForm from './components/InvoiceForm';
@@ -7,8 +8,9 @@ import InvoicePrint from './components/InvoicePrint';
 import Settings from './components/Settings';
 
 export default function App() {
+  const { invoices, settings, deleteInvoice } = useStore();
   const [currentView, setCurrentView] = useState<'dashboard' | 'create' | 'products' | 'view' | 'settings'>('dashboard');
-  const [viewingInvoiceId, setViewingInvoiceId] = useState<string | null>('demo-inv-001'); // Pre-select the demo invoice so users immediately see an invoice that "look like this"!
+  const [viewingInvoiceId, setViewingInvoiceId] = useState<string | null>('demo-inv-001'); // Pre-select demo invoice
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
 
   const handleNavigate = (view: 'dashboard' | 'create' | 'products' | 'settings') => {
@@ -39,6 +41,8 @@ export default function App() {
     setCurrentView('view');
   };
 
+  const activeInvoice = invoices.find((inv) => inv.id === viewingInvoiceId) || invoices[0];
+
   return (
     <Layout currentView={currentView} onNavigate={handleNavigate}>
       {currentView === 'dashboard' && (
@@ -57,9 +61,9 @@ export default function App() {
       )}
       {currentView === 'products' && <ProductManager />}
       {currentView === 'settings' && <Settings />}
-      {currentView === 'view' && viewingInvoiceId && (
+      {currentView === 'view' && activeInvoice && (
         <InvoicePrint
-          id={viewingInvoiceId}
+          id={activeInvoice.id}
           onBack={() => {
             setViewingInvoiceId(null);
             handleNavigate('dashboard');
